@@ -102,17 +102,16 @@ def generate_text_to_image_lora():
             lcm_lora_id=lora_temp_path
         )
 
-        settings = LCMDiffusionSetting(
-            prompt=final_prompt,
-            negative_prompt="bad quality, worst quality, blurry",  # Ajout d'un prompt négatif
-            use_lcm_lora=True,  # Indispensable pour activer le LoRA
-            lcm_lora=lora_config,
-            inference_steps=1,  # Les LoRA LCM sont très rapides (4-8 étapes)
-            image_width=512,
-            image_height=512,
-            guidance_scale=0.5,  # Les LoRA LCM fonctionnent mieux avec une guidance faible
-            diffusion_task=DiffusionTask.text_to_image.value,
-        )
+
+        settings = LCMDiffusionSetting()
+        settings.prompt = final_prompt
+        settings.negative_prompt = "bad quality, worst quality, blurry"
+        settings.inference_steps = 4
+        settings.use_lcm_lora = True
+        settings.lora.enabled = True
+        settings.lora.weight = 1.0
+        settings.lora.path = os.path.join(consts.IN_FOLDER, 'LoRA', 'style','3DRedmond15V-LiberteRedmond-3DRenderStyle-3DRenderAF.safetensors')
+        settings.diffusion_task = DiffusionTask.text_to_image.value
 
         # 5b. Initialiser le pipeline avec la nouvelle configuration
         # model.init() est intelligent et ne rechargera que ce qui a changé
@@ -150,6 +149,19 @@ def generate_text_to_image_lora():
             except Exception as e:
                 print(f"Erreur lors de la suppression du fichier temp: {e}")
 
+
+@app.route('/generate/get_progress', methods=['OPTIONS', 'POST', 'GET'])
+def get_progress():
+    """
+    Route "placeholder" pour la barre de progression.
+    Elle ne fait rien, mais évite les erreurs 404.
+    """
+    # Si c'est une requête OPTIONS (vérification CORS), on renvoie OK
+    if request.method == 'OPTIONS':
+        return jsonify(success=True), 200
+
+    # Pour POST ou GET, on renvoie une progression factice
+    return jsonify(progress_value=50, status="running")
 
 # ==================================================================================
 # FIN DE LA TÂCHE POUR L'ÉTUDIANT 3
