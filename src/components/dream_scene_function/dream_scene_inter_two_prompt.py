@@ -102,7 +102,8 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
     device = getattr(pipeline, "device", torch.device("cuda" if torch.cuda.is_available() else "cpu"))
 
     batch_size = len(prompts)
-    num_interpolation_steps = max(1, int(round(consts.FPS * duration)))
+    num_interpolation_steps = 2
+    #max(1, int(round(consts.FPS * duration)))
 
     # Générer les embeddings des prompts positifs et négatifs
     prompts_tokens = pipeline.tokenizer(

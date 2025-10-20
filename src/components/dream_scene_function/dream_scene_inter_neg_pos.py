@@ -38,7 +38,7 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
     prompt = scene['text'].strip()
     prompt = prompt if prompt else "still frame, cinematic"
 
-    nb_images = 5
+    nb_images = 8
     #max(1, int(round(consts.FPS * duration)))
 
     negative_prompt = (
@@ -74,7 +74,7 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
     )
 
     # On crée les embeddings intermédiaires en interpolant entre les prompts positifs et négatifs
-    step_size = 0.001
+    step_size = 0.005
     walked_embeddings = []
     for i in range(nb_images):
         walked_embeddings.append(
@@ -83,8 +83,8 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
 
     # Génération des images
     list_of_images = []
-    num_inference_steps = getattr(lcm_diffusion_setting, "num_inference_steps", 2)
-    guidance_scale = getattr(lcm_diffusion_setting, "guidance_scale", 2)
+    num_inference_steps = getattr(lcm_diffusion_setting, "num_inference_steps", 1)
+    guidance_scale = getattr(lcm_diffusion_setting, "guidance_scale", 0.5)
     for emb in tqdm(walked_embeddings):
         out = pipeline(
             height=height,

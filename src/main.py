@@ -3,6 +3,8 @@ import os
 from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
 from src.components.dream_scene_function import dream_scene_inter_pos_neg
+from src.components.dream_scene_function import dream_scene_inter_one_prompt
+from src.components.dream_scene_function import dream_scene_inter_two_prompt
 
 app = Flask(__name__)
 CORS(app)
@@ -29,17 +31,30 @@ def generate_text_to_image_interpolation():
     style = data.get("style", "")
     interpolation_option = data.get("interpolation_option", "pos_neg")
 
-    if interpolation_option != "pos_neg":
+    # sanitation simple du prompt pour le nom de fichier
+    safe_prompt = ''.join(c if c.isalnum() else '_' for c in prompt)[:50]
+
+    # sélection de la bonne méthode selon l'option
+    if interpolation_option == "pos_neg":
+        fn = dream_scene_inter_pos_neg
+        prefix = "video_pos_neg"
+    elif interpolation_option == "one_prompt":
+        fn = dream_scene_inter_one_prompt
+        prefix = "video_one_prompt"
+    elif interpolation_option == "two_prompt":
+        fn = dream_scene_inter_two_prompt
+        prefix = "video_two_prompt"
+    else:
         return jsonify(error=f"Option '{interpolation_option}' non encore supportée."), 400
 
     # fichier de sortie
-    filename = f"video_pos_neg_{prompt[:20].replace(' ', '_')}.mp4"
+    filename = f"{prefix}_{safe_prompt}.mp4"
     out_path = os.path.join(OUTPUT_DIR, filename)
 
     scene = {"start": 0, "end": 5, "text": f"{prompt}, {style}"}
     print(f"Génération vidéo {filename} pour prompt '{prompt}' ({style})")
     try:
-        dream_scene_inter_pos_neg(0, scene, out_path)
+        fn(0, scene, out_path)
     except Exception as e:
         print("Erreur:", e)
         return jsonify(error=str(e)), 500

@@ -73,7 +73,8 @@ def dream_scene_inter_one_prompt(idx, scene, out_fpath):
     pipeline = get_lcm_model_pipeline()
     lcm_diffusion_setting.prompt = prompt
 
-    num_frames = max(10, int(round(consts.FPS * duration)))
+    num_frames = 10
+    #max(10, int(round(consts.FPS * duration)))
     num_inference_steps = 4
     guidance_scale = 1.0
 
