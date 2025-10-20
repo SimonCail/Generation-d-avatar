@@ -7,27 +7,6 @@ from src.components.create_video_from_images import create_video_from_list_of_im
 
 import json
 import os
-import src.user_consts as consts
-import PIL
-import torch
-from src.components.dream_scene_function import (
-    dream_scene_inter_one_prompt,
-    dream_scene_interpolation_two_prompt,
-    dream_scene_inter_pos_neg,
-    dream_scene_txt_two_image,
-    dream_scene_img_two_image,
-    dream_scene_with_mask,
-)
-
-METHODES = {
-    1: ("Text2Image", dream_scene_txt_two_image),
-    2: ("Image2Image", dream_scene_img_two_image),
-    3: ("Inpainting", dream_scene_with_mask),
-    4: ("Interpolation entre deux prompts", dream_scene_interpolation_two_prompt),
-    5: ("Interpolation entre un prompt", dream_scene_inter_one_prompt),
-    6: ("Prompt positif/négatif avec interpolation", dream_scene_inter_pos_neg),
-}
-
 
 
 def dream_all_scenes(audio_transcription_json_filepath, output_dir, force):

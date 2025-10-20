@@ -18,20 +18,39 @@ def test():
 
 @app.route('/generate/text_to_image_interpolation', methods=['GET','POST'])
 def generate_text_to_image_interpolation():
-    # Ici, on lancerait la génération de la vidéo par interpolation entre deux prompts.
-    # lance la méthode
-    prompt = request.json.get("prompt") if request.is_json else request.args.get("prompt", "un tacos")
+    # Récupère les données depuis JSON, sinon depuis le formulaire (submit) ou les query params
+    if request.is_json:
+        body = request.get_json()
+    else:
+        body = request.form if request.form else request.args
 
+    prompt = body.get("prompt", "un tacos")
+    fmt = body.get("format", "blob")
+    print(prompt, fmt)
+
+    out_fpath = 'out/interpolation_prompt_pos_neg.mp4'
+
+    # Génération de la scène par interpolation entre prompts positifs et négatifs
     dream_scene_inter_pos_neg(
         idx=0,
         scene={
             'start': 0,
-            'end': 5,
-            'prompt': prompt
+            'end': 8,
+            'text': prompt
         },
-        out_fpath='output_video.mp4'
+        out_fpath=out_fpath
     )
-    return jsonify(message='Génération de la vidéo par interpolation entre deux prompts lancée.')
+
+    if fmt == 'base64':
+        import base64, os
+        if not os.path.exists(out_fpath):
+            return jsonify(message='Fichier non trouvé.', ok=False), 404
+        with open(out_fpath, 'rb') as f:
+            data_b64 = base64.b64encode(f.read()).decode('ascii')
+        return jsonify(filename=os.path.basename(out_fpath), file=data_b64)
+    else:
+        from flask import send_file
+        return send_file(out_fpath, mimetype='video/mp4', as_attachment=False)
 
 @app.route('/generate/get_progress')
 def get_progress():

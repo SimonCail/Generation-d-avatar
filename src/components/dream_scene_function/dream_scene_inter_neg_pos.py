@@ -14,8 +14,8 @@ import torch
 from tqdm import tqdm
 
 # Taille des images générées
-height = 512
-width = 512
+height = 256
+width = 256
 def dream_scene_inter_pos_neg(idx, scene, out_fpath):
     """
     Genere une scène vidéo en interpolant entre des embeddings de prompts positifs et négatifs.
@@ -38,7 +38,8 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
     prompt = scene['text'].strip()
     prompt = prompt if prompt else "still frame, cinematic"
 
-    nb_images = max(1, int(round(consts.FPS * duration)))
+    nb_images = 15
+    #max(1, int(round(consts.FPS * duration)))
 
     negative_prompt = (
         "poorly drawn, cartoon, 2d, disfigured, bad art, deformed, extra limbs, "
@@ -83,7 +84,7 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
     # Génération des images
     list_of_images = []
     num_inference_steps = getattr(lcm_diffusion_setting, "num_inference_steps", 4)
-    guidance_scale = getattr(lcm_diffusion_setting, "guidance_scale", 1)
+    guidance_scale = getattr(lcm_diffusion_setting, "guidance_scale", 9)
     for emb in tqdm(walked_embeddings):
         out = pipeline(
             height=height,
