@@ -1,4 +1,4 @@
-from PIL import Image
+from PIL import Image, ImageDraw
 from flask import Flask, jsonify , request
 from flask_cors import CORS
 import io
@@ -44,7 +44,9 @@ def inpainting():
         mask_data = data.get("mask_data", None)
         if mask_data:
             mask_bytes = base64.b64decode(mask_data)
-            mask_image = Image.open(io.BytesIO(mask_bytes)).convert("RGB")
+            mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
+            # inversion du masque
+            mask_image = Image.eval(mask_image, lambda x: 255 - x)
 
         mask_prompt = data.get("mask_prompt", None)
         if mask_prompt and not mask_image:
@@ -88,8 +90,13 @@ def inpainting():
 
 
 def generate_mask_from_prompt(mask_prompt, image_size):
-    mask = Image.new("RGB", image_size, color="white")
+    mask = Image.new("L", image_size, color="black")  # noir = ne rien changer
+    draw = ImageDraw.Draw(mask)
+    # juste pour le test : petit rectangle au centre
+    w, h = image_size
+    draw.rectangle((w//4, h//4, 3*w//4, 3*h//4), fill="white")
     return mask
+
 
 if __name__ == '__main__':
     # Lancement de l'application.
