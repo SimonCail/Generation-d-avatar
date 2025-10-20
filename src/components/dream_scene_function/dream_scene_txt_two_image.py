@@ -1,50 +1,56 @@
-from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
-from diffusers import StableDiffusionPipeline, StableDiffusionInpaintPipeline
-
-from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
-from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
-from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline, get_image_to_image_pipeline
-from src.components.create_video_from_images import create_video_from_list_of_images, combine_multiple_mp4_files
-
-import json
+import imageio.v3 as iio  # Importation recommandée (v3)
 import os
 import src.user_consts as consts
-import PIL
-import torch
+from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
+from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
+import base64
+import io
+import uuid  # Pour générer des noms de fichiers uniques
 
-def dream_scene_txt_two_image(idx, scene, out_fpath):
+
+
+
+# --- 3. Définition de la fonction de génération ---
+# (C'est votre code corrigé, maintenant c'est une fonction "helper")
+def dream_scene_txt_two_image(prompt, style):
     """
-    Genere une scène vidéo à partir d'une description textuelle en utilisant une approche text-to-image.
-
-    Args:
-        idx:
-        scene:
-        out_fpath:
-
-    Returns:
-        None
+    Génère une image, la sauvegarde localement et la retourne en base64.
     """
-    print("scene", idx, "=>", scene)
-    duration = scene['end'] - scene['start']
-    prompt = scene['text'].strip()
+    print("Initialisation du modèle LCM... (cela peut prendre un moment)")
+    model = LCMTextToImage()
+    model.init()
+    lcm_diffusion_setting = LCMDiffusionSetting()
+    print("Modèle initialisé. Prêt à recevoir des requêtes.")
 
-    prompt = prompt if prompt else "still frame, cinematic"
+    # Combine le prompt et le style
+    full_prompt = f"{prompt}, {style}"
+    print(f"Génération d'image pour le prompt : {full_prompt}")
 
-    # génère une seule image à partir du prompt
-    lcm_diffusion_setting.prompt = prompt
+    # Générer l'image (utilise le 'model' global)
+    lcm_diffusion_setting.prompt = full_prompt
     result = model.generate(lcm_diffusion_setting=lcm_diffusion_setting)
-    image = result[0]  # PIL.Image
+    image = result[0]  # L'image est un array numpy
 
-    # nombre d'images pour couvrir la durée à FPS constant
-    nb_images = max(1, int(round(consts.FPS * duration)))
+    # --- Sauvegarde locale (optionnelle mais utile) ---
+    try:
+        output_dir = consts.OUT_IMAGES_TRANSCRIPTION_FOLDER
+        os.makedirs(output_dir, exist_ok=True)
+        filename = f"{uuid.uuid4()}.png"
+        out_fpath = os.path.join(output_dir, filename)
+        iio.imwrite(out_fpath, image)  # Utilise imwrite pour image unique
+        print(f"Image sauvegardée ici : {out_fpath}")
+    except Exception as e:
+        print(f"Erreur lors de la sauvegarde de l'image : {e}")
 
-    # duplique l'image générée pour créer une liste d'images
-    list_of_images = [image.copy() for _ in range(nb_images)]
+    # --- Conversion en Base64 pour la réponse API (essentiel) ---
+    try:
+        buffer = io.BytesIO()
+        iio.imwrite(buffer, image, format="PNG")  # Écrit l'image en PNG dans la RAM
+        image_bytes = buffer.getvalue()
+        image_base64 = base64.b64encode(image_bytes).decode('utf-8')
+        return image_base64  # Retourne la string base64
 
-
-    create_video_from_list_of_images(list_of_images, duration, out_fpath)
-
+    except Exception as e:
+        print(f"Erreur lors de l'encodage en base64 : {e}")
+        return None

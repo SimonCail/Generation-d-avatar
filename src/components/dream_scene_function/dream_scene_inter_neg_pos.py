@@ -14,9 +14,6 @@ from tqdm import tqdm
 
 from src.test.sd_cpu_inpainting import pipeline
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
 
 # Taille des images générées
 height = 512

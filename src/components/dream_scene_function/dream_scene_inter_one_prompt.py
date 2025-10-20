@@ -12,9 +12,7 @@ import numpy as np
 import PIL
 
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
+
 
 def slerp(v0, v1, num, t0=0, t1=1):
     """

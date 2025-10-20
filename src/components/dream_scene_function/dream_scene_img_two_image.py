@@ -12,9 +12,7 @@ import src.user_consts as consts
 import PIL
 import torch
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
+
 
 # Génération d'une scène par image-to-image
 def dream_scene_img_two_image(idx, scene, out_fpath):
