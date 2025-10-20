@@ -1,4 +1,6 @@
-from flask import Flask, jsonify, request
+import os
+
+from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
 from src.components.dream_scene_function import dream_scene_inter_pos_neg
 
@@ -16,41 +18,45 @@ def connecter():
 def test():
     return jsonify(message='Test réussi.')
 
-@app.route('/generate/text_to_image_interpolation', methods=['GET','POST'])
+OUTPUT_DIR = "static/outputs"
+os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+@app.route('/generate/text_to_image_interpolation', methods=['POST'])
 def generate_text_to_image_interpolation():
-    # Récupère les données depuis JSON, sinon depuis le formulaire (submit) ou les query params
-    if request.is_json:
-        body = request.get_json()
-    else:
-        body = request.form if request.form else request.args
+    # récupère le JSON envoyé par ton front
+    data = request.get_json(force=True)
+    prompt = data.get("prompt", "")
+    style = data.get("style", "")
+    interpolation_option = data.get("interpolation_option", "pos_neg")
 
-    prompt = body.get("prompt", "un tacos")
-    fmt = body.get("format", "blob")
-    print(prompt, fmt)
+    if interpolation_option != "pos_neg":
+        return jsonify(error=f"Option '{interpolation_option}' non encore supportée."), 400
 
-    out_fpath = 'out/interpolation_prompt_pos_neg.mp4'
+    # fichier de sortie
+    filename = f"video_pos_neg_{prompt[:20].replace(' ', '_')}.mp4"
+    out_path = os.path.join(OUTPUT_DIR, filename)
 
-    # Génération de la scène par interpolation entre prompts positifs et négatifs
-    dream_scene_inter_pos_neg(
-        idx=0,
-        scene={
-            'start': 0,
-            'end': 8,
-            'text': prompt
-        },
-        out_fpath=out_fpath
-    )
+    scene = {"start": 0, "end": 5, "text": f"{prompt}, {style}"}
+    print(f"Génération vidéo {filename} pour prompt '{prompt}' ({style})")
+    try:
+        dream_scene_inter_pos_neg(0, scene, out_path)
+    except Exception as e:
+        print("Erreur:", e)
+        return jsonify(error=str(e)), 500
 
-    if fmt == 'base64':
-        import base64, os
-        if not os.path.exists(out_fpath):
-            return jsonify(message='Fichier non trouvé.', ok=False), 404
-        with open(out_fpath, 'rb') as f:
-            data_b64 = base64.b64encode(f.read()).decode('ascii')
-        return jsonify(filename=os.path.basename(out_fpath), file=data_b64)
-    else:
-        from flask import send_file
-        return send_file(out_fpath, mimetype='video/mp4', as_attachment=False)
+    generated_video_url = f"http://127.0.0.1:5005/{out_path}"
+
+    return jsonify({
+        "message": "Génération terminée.",
+        "generated_video": generated_video_url
+    })
+
+
+@app.route('/static/outputs/<path:filename>')
+def serve_generated_video(filename):
+    """Permet d’accéder à la vidéo depuis le navigateur"""
+    return send_file(os.path.join(OUTPUT_DIR, filename), mimetype='video/mp4')
+
 
 @app.route('/generate/get_progress')
 def get_progress():
