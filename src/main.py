@@ -3,6 +3,8 @@ from flask import Flask, jsonify , request
 from flask_cors import CORS
 import io
 import base64
+import os
+from datetime import datetime
 
 from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
 
@@ -28,13 +30,10 @@ def get_progress():
 def inpainting():
     try:
         data = request.get_json()
-
         prompt = data.get("prompt", "")
         style = data.get("style", "")
-        mask_prompt = data.get("mask_prompt", None)
-        mask_data = data.get("mask_data", None)
-        image_base64 = data.get("image_base64", None)
 
+        image_base64 = data.get("image_base64", None)
         if not image_base64:
             return jsonify({"error": "No base64 image provided"}), 400
 
@@ -42,18 +41,29 @@ def inpainting():
         init_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
 
         mask_image = None
+        mask_data = data.get("mask_data", None)
         if mask_data:
             mask_bytes = base64.b64decode(mask_data)
             mask_image = Image.open(io.BytesIO(mask_bytes)).convert("RGB")
 
+        mask_prompt = data.get("mask_prompt", None)
         if mask_prompt and not mask_image:
-            print(f"Mask prompt reçu : {mask_prompt}")
             mask_image = generate_mask_from_prompt(mask_prompt, init_image.size)
 
-        if mask_image is not None and not isinstance(mask_image, Image.Image):
-            return jsonify({"error": "Generated mask is not in a valid format"}), 400
+        if mask_image is None:
+            return jsonify({"error": "Mask could not be created or found."}), 400
 
-        inpainted = generate_inpainted_image(prompt, init_image, mask_image)
+        inpainted = generate_inpainted_image(prompt, init_image, mask_image, style)
+
+        output_dir = 'static/outputs'
+        os.makedirs(output_dir, exist_ok=True)
+
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"inpainted_{timestamp}.png"
+        output_path = os.path.join(output_dir, filename)
+
+        inpainted.save(output_path)
+        print(f"Image sauvegardée avec succès ici : {output_path}")
 
         buffered_output = io.BytesIO()
         inpainted.save(buffered_output, format="PNG")
@@ -72,6 +82,8 @@ def inpainting():
 
     except Exception as e:
         print("Erreur inpainting :", e)
+        import traceback
+        traceback.print_exc()
         return jsonify({"error": str(e)}), 500
 
 

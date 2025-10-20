@@ -114,29 +114,28 @@ def create_mask_from_image(image, mask_size_ratio=0.3, blur_radius=20):
 
     return mask
 
-def generate_inpainted_image(prompt : str , init_image : Image , mask_image : Image) -> Image:
+def generate_inpainted_image(prompt: str, init_image: Image, mask_image: Image, style: str) -> Image:
     """
-    Génère une image inpaintée à partir d'une image initiale et d'un masque.
+    Generates an inpainted image based on the initial image, mask, and style.
 
     Args:
-        prompt (str): Le prompt textuel pour guider l'inpainting.
-        init_image (PIL.Image): L'image initiale à inpainter.
-        mask_image (PIL.Image): Le masque binaire indiquant les régions à inpainter.
+        prompt (str): The textual prompt to guide the inpainting.
+        init_image (PIL.Image): The initial image to inpaint.
+        mask_image (PIL.Image): The binary mask indicating regions to inpaint.
+        style (str): The style to apply during inpainting.
 
     Returns:
-        PIL.Image: L'image inpaintée résultante.
+        PIL.Image: The resulting inpainted image.
     """
-    # Initialise le pipeline LCM (pour Text-to-Image)
     pipeline = get_lcm_model_pipeline()
 
     components = pipeline.components
     inpainting_pipeline = StableDiffusionInpaintPipeline(**components).to("cpu")
 
-    # Application de l'Inpainting
     result_images = inpainting_pipeline(
         image=init_image,
         mask_image=mask_image,
-        prompt=prompt,
+        prompt=f"{prompt}, {style}",
         negative_prompt="bad anatomy, deformed, ugly, disfigured, blurry",
         num_inference_steps=4,
         guidance_scale=1.0,
