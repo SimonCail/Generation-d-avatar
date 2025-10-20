@@ -12,9 +12,7 @@ import src.user_consts as consts
 import PIL
 import torch
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
+
 import random
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -30,6 +28,9 @@ def dream_scene_with_mask(idx, scene, out_fpath):
     Returns:
         None
     """
+    model = LCMTextToImage()
+    model.init()
+    lcm_diffusion_setting = LCMDiffusionSetting()
     print("scene", idx, "=>", scene)
     duration = scene['end'] - scene['start']
     prompt = scene['text'].strip()
@@ -113,4 +114,33 @@ def create_mask_from_image(image, mask_size_ratio=0.3, blur_radius=20):
 
     return mask
 
+def generate_inpainted_image(prompt : str , init_image : Image , mask_image : Image) -> Image:
+    """
+    Génère une image inpaintée à partir d'une image initiale et d'un masque.
 
+    Args:
+        prompt (str): Le prompt textuel pour guider l'inpainting.
+        init_image (PIL.Image): L'image initiale à inpainter.
+        mask_image (PIL.Image): Le masque binaire indiquant les régions à inpainter.
+
+    Returns:
+        PIL.Image: L'image inpaintée résultante.
+    """
+    # Initialise le pipeline LCM (pour Text-to-Image)
+    pipeline = get_lcm_model_pipeline()
+
+    components = pipeline.components
+    inpainting_pipeline = StableDiffusionInpaintPipeline(**components).to("cpu")
+
+    # Application de l'Inpainting
+    result_images = inpainting_pipeline(
+        image=init_image,
+        mask_image=mask_image,
+        prompt=prompt,
+        negative_prompt="bad anatomy, deformed, ugly, disfigured, blurry",
+        num_inference_steps=4,
+        guidance_scale=1.0,
+        num_images_per_prompt=1,
+    )
+    inpainted_image = result_images.images[0]
+    return inpainted_image
