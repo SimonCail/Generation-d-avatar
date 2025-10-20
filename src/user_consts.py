@@ -1,6 +1,6 @@
 import os
 
-PROJECT_PATH = r"C:\\Users\\Benji\\Documents\\studytracks"
+PROJECT_PATH = r"C:\Users\simon\Documents\generation_davatar"
 
 IN_FOLDER = os.path.join(PROJECT_PATH, "in")
 
