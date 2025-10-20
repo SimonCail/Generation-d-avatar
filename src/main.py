@@ -1,10 +1,10 @@
 import base64
+import io
 import os
 import uuid
-from typing import io
-from urllib import request
+import src.user_consts as consts
 
-from flask import Flask, jsonify
+from flask import Flask, request, jsonify
 from flask_cors import CORS
 
 from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
@@ -107,10 +107,10 @@ def generate_text_to_image_lora():
             negative_prompt="bad quality, worst quality, blurry",  # Ajout d'un prompt négatif
             use_lcm_lora=True,  # Indispensable pour activer le LoRA
             lcm_lora=lora_config,
-            inference_steps=8,  # Les LoRA LCM sont très rapides (4-8 étapes)
+            inference_steps=1,  # Les LoRA LCM sont très rapides (4-8 étapes)
             image_width=512,
             image_height=512,
-            guidance_scale=1.0,  # Les LoRA LCM fonctionnent mieux avec une guidance faible
+            guidance_scale=0.5,  # Les LoRA LCM fonctionnent mieux avec une guidance faible
             diffusion_task=DiffusionTask.text_to_image.value,
         )
 
