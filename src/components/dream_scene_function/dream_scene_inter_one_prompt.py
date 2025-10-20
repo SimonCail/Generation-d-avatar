@@ -12,9 +12,6 @@ import numpy as np
 import PIL
 
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
 
 def slerp(v0, v1, num, t0=0, t1=1):
     """
@@ -65,6 +62,9 @@ def dream_scene_inter_one_prompt(idx, scene, out_fpath):
     Returns:
         None
     """
+    model = LCMTextToImage()
+    model.init()
+    lcm_diffusion_setting = LCMDiffusionSetting()
     print("scene", idx, "=>", scene)
     duration = scene['end'] - scene['start']
     prompt = scene['text'].strip() or "cinematic still frame"

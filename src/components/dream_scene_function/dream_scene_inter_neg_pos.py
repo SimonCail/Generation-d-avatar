@@ -2,6 +2,7 @@ from diffusers import StableDiffusionPipeline
 
 from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
 from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
+from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
 from src.components.create_video_from_images import create_video_from_list_of_images, combine_multiple_mp4_files
 
 import json
@@ -11,12 +12,6 @@ import PIL
 from PIL import Image
 import torch
 from tqdm import tqdm
-
-from src.test.sd_cpu_inpainting import pipeline
-
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
 
 # Taille des images générées
 height = 512
@@ -34,6 +29,10 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
         None
     """
     import numpy as np
+    pipeline = get_lcm_model_pipeline()
+    model = LCMTextToImage()
+    model.init()
+    lcm_diffusion_setting = LCMDiffusionSetting()
     print("scene", idx, "=>", scene)
     duration = scene['end'] - scene['start']
     prompt = scene['text'].strip()

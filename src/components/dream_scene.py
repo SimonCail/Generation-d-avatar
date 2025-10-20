@@ -29,9 +29,7 @@ METHODES = {
 }
 
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
+
 def dream_all_scenes(audio_transcription_json_filepath, output_dir, force):
     """
     Genere des scènes vidéo pour chaque segment dans le fichier JSON de transcription audio.
@@ -45,6 +43,9 @@ def dream_all_scenes(audio_transcription_json_filepath, output_dir, force):
         None
 
     """
+    model = LCMTextToImage()
+    model.init()
+    lcm_diffusion_setting = LCMDiffusionSetting()
     with open(audio_transcription_json_filepath) as f:
         timings = json.load(f)
     whisper_seg = timings['segments']
