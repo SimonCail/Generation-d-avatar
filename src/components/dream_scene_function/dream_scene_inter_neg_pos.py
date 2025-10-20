@@ -1,21 +1,16 @@
-from diffusers import StableDiffusionPipeline
-
 from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
 from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
 from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
 from src.components.create_video_from_images import create_video_from_list_of_images, combine_multiple_mp4_files
 
-import json
-import os
-import src.user_consts as consts
-import PIL
-from PIL import Image
+
 import torch
 from tqdm import tqdm
 
 # Taille des images générées
 height = 512
 width = 512
+
 def dream_scene_inter_pos_neg(idx, scene, out_fpath):
     """
     Genere une scène vidéo en interpolant entre des embeddings de prompts positifs et négatifs.
@@ -28,7 +23,6 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
     Returns:
         None
     """
-    import numpy as np
     pipeline = get_lcm_model_pipeline()
     model = LCMTextToImage()
     model.init()
@@ -38,8 +32,7 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
     prompt = scene['text'].strip()
     prompt = prompt if prompt else "still frame, cinematic"
 
-    nb_images = 8
-    #max(1, int(round(consts.FPS * duration)))
+    nb_images = 24
 
     negative_prompt = (
         "poorly drawn, cartoon, 2d, disfigured, bad art, deformed, extra limbs, "
@@ -74,7 +67,7 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
     )
 
     # On crée les embeddings intermédiaires en interpolant entre les prompts positifs et négatifs
-    step_size = 0.005
+    step_size = 0.01
     walked_embeddings = []
     for i in range(nb_images):
         walked_embeddings.append(
@@ -83,8 +76,8 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
 
     # Génération des images
     list_of_images = []
-    num_inference_steps = getattr(lcm_diffusion_setting, "num_inference_steps", 1)
-    guidance_scale = getattr(lcm_diffusion_setting, "guidance_scale", 0.5)
+    num_inference_steps = getattr(lcm_diffusion_setting, "num_inference_steps", 4)
+    guidance_scale = getattr(lcm_diffusion_setting, "guidance_scale", 1.0)
     for emb in tqdm(walked_embeddings):
         out = pipeline(
             height=height,
