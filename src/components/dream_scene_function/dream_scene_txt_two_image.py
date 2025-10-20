@@ -24,7 +24,10 @@ def dream_scene_txt_two_image(prompt, style):
     print("Modèle initialisé. Prêt à recevoir des requêtes.")
 
     # Combine le prompt et le style
-    full_prompt = f"{prompt}, {style}"
+    style_description = consts.STYLES.get(style, style)
+
+    # --- 2. Combinaison du prompt ---
+    full_prompt = f"{prompt}, {style_description}"
     print(f"Génération d'image pour le prompt : {full_prompt}")
 
     # Générer l'image (utilise le 'model' global)
