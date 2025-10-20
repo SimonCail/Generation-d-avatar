@@ -12,9 +12,7 @@ import numpy as np
 import PIL
 
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
+
 
 def slerp(v0, v1, num, t0=0, t1=1):
     """
@@ -30,6 +28,9 @@ def slerp(v0, v1, num, t0=0, t1=1):
     Returns:
         torch.Tensor: tenseur interpolé entre v0 et v1
     """
+    model = LCMTextToImage()
+    model.init()
+    lcm_diffusion_setting = LCMDiffusionSetting()
     v0 = v0.detach().cpu().numpy()
     v1 = v1.detach().cpu().numpy()
 

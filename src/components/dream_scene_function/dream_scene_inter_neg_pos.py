@@ -14,9 +14,7 @@ from tqdm import tqdm
 
 from src.test.sd_cpu_inpainting import pipeline
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
+
 
 # Taille des images générées
 height = 512
@@ -33,6 +31,9 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
     Returns:
         None
     """
+    model = LCMTextToImage()
+    model.init()
+    lcm_diffusion_setting = LCMDiffusionSetting()
     import numpy as np
     print("scene", idx, "=>", scene)
     duration = scene['end'] - scene['start']

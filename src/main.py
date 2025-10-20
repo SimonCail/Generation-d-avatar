@@ -7,119 +7,29 @@ import time
 from flask_cors import CORS  # Nécessaire pour les appels AJAX
 import sys
 
-# ====================================================================================
-# IMPORTS DES PIPELINES - Remplacé par MOCK en raison de problèmes d'installation de TORCH
-# ====================================================================================
-try:
-    # --- Code réel (désactivé temporairement) ---
-    # from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline, get_image_to_image_pipeline
-    # print("Pipelines de génération réels chargés. Pas de simulation.")
-
-    # --- MOCK (Simulation) pour contourner le problème TORCH/lib.fastsdcpu ---
-    def get_lcm_model_pipeline():
-        return None
-
-
-    def get_image_to_image_pipeline(pipeline):
-        class MockImgToImgPipeline:
-            def __call__(self, image, prompt, negative_prompt, num_inference_steps, guidance_scale,
-                         num_images_per_prompt):
-                # Simule la génération d'une image simple pour valider le flux de données.
-                # Crée un carré rouge 200x200
-                mock_image = PIL.Image.new('RGB', (200, 200), color='red')
-
-                class MockResult:
-                    def __init__(self, image): self.images = [image]
-
-                return MockResult(mock_image)
-
-        return MockImgToImgPipeline()
-
-
-    print(
-        "MOCK actif: Utilisation de la simulation pour la génération d'images (pour contourner l'échec de TORCH/fastsdcpu).")
-
-except ImportError as e:
-    # Ceci devrait être atteint si même le MOCK a des problèmes d'import (e.g., PIL.Image)
-    print(f"Erreur fatale même avec le MOCK: {e}")
-    raise e
-
-# ====================================================================================
-# VARIABLES GLOBALES POUR L'ÉTAT DE LA GÉNÉRATION ASYNCHRONE
-# ====================================================================================
-generation_status = "idle"
-generation_progress = 0
-generated_image_result = None  # Contient la chaîne Base64 PURE de l'image générée
-generation_thread = None
-
-
-# ====================================================================================
-# THREAD DE GÉNÉRATION (maintenant avec simulation de progression)
-# ====================================================================================
-
-def run_img2img_generation(init_image, prompt):
-    global generation_status, generation_progress, generated_image_result
-
-    generation_status = "running"
-    generation_progress = 0
-    generated_image_result = None  # Réinitialiser le résultat
-
-    try:
-        # Initialisation des pipelines MOCK (voir ci-dessus)
-        pipeline = get_lcm_model_pipeline()
-        img_to_img_pipeline = get_image_to_image_pipeline(pipeline)
-
-        negative_prompt = "bad anatomy, deformed, ugly, disfigured"
-        num_inference_steps = 4
-        guidance_scale = 1
-
-        print(f"\n--- Démarrage de la SIMULATION de génération avec Prompt: '{prompt}' ---")
-
-        # --- SIMULATION DU TEMPS ET DE LA PROGRESSION ---
-        total_sim_time = 5.0  # Temps total de la simulation en secondes
-        steps = 10
-        step_time = total_sim_time / steps
-
-        for i in range(1, steps):
-            generation_progress = i * 10
-            print(f"SIMULATION: Progression {generation_progress}%")
-            time.sleep(step_time)
-
-        # Exécution du pipeline MOCK (retourne une image rouge)
-        result = img_to_img_pipeline(
-            image=init_image,
-            prompt=prompt,
-            negative_prompt=negative_prompt,
-            num_inference_steps=num_inference_steps,
-            guidance_scale=guidance_scale,
-            num_images_per_prompt=1,
-        ).images[0]
-
-        # Encodage de l'image MOCK en Base64 PURE
-        buffered = io.BytesIO()
-        result.save(buffered, format="PNG")
-        generated_image_result = base64.b64encode(buffered.getvalue()).decode('utf-8')
-
-        generation_progress = 100
-        generation_status = "done"
-        print("--- SIMULATION terminée. Image MOCK (carré rouge) encodée. ---")
-
-    except Exception as e:
-        print(f"Erreur dans le thread de SIMULATION: {e}")
-        generation_status = "failed"
-        generation_progress = 0
-        # Stocke l'erreur détaillée pour la route /get_result
-        generated_image_result = f'Erreur dans le MOCK de génération : {type(e).__name__} - {str(e)}'
-
-
-# ====================================================================================
-# ROUTES FLASK (inchangées)
-# ====================================================================================
+from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
+from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
+from lib.fastsdcpu.pipelines.lcm import get_image_to_image_pipeline
+from src.components.dream_scene_function import dream_scene_img_two_image
 
 app = Flask(__name__)
 CORS(app)  # Active CORS pour toutes les routes
 
+# --- Chargement des settings ---
+lcm_settings = LCMDiffusionSetting()
 
+# --- Chargement du Txt2Img Model ---
+print("Initialisation du modèle Txt2Img...")
+model_txt2img = LCMTextToImage()
+model_txt2img.init() # Charge la pipeline Txt2Img dans model_txt2img.pipeline
+print("Modèle Txt2Img prêt.")
+
+# --- Chargement du Img2Img Model (en réutilisant les composants) ---
+print("Initialisation du modèle Img2Img...")
+# On passe la pipeline de base au constructeur Img2Img pour réutiliser les poids !
+pipeline_img2img = get_image_to_image_pipeline(model_txt2img.pipeline)
+print("Modèle Img2Img prêt.")
+print("--- Serveur prêt ---")
 # --- Routes simples (inchangées) ---
 @app.route('/api/connecter', methods=['GET'])
 def connecter():
@@ -132,33 +42,30 @@ def test():
 
 
 # --- Route de DÉMARRAGE (ASYNCHRONE) ---
+# --- NOUVELLE Route Img2Img ---
 @app.route('/generate/image_to_image', methods=['POST'])
-def generate_image_to_image_start():
-    global generation_thread
+def handle_image_to_image():
+    data = request.json
+    prompt_recu = data.get('prompt')
+    style_recu = data.get('style')
+    image_b64_recu = data.get('image_base64')  # Récupère l'image d'entrée
 
-    if generation_status == "running":
-        return jsonify({'error': 'A generation is already running'}), 409
+    if not all([prompt_recu, style_recu, image_b64_recu]):
+        return jsonify({"error": "Données manquantes (prompt, style ou image)"}), 400
 
-    try:
-        data = request.get_json()
-        image_base64 = data.get('image_base64')
-        prompt = data.get('prompt')
+    # Appelle la NOUVELLE fonction avec le NOUVEAU pipeline
+    image_en_base64 = dream_scene_img_two_image(
+        img_to_img_pipeline=pipeline_img2img,  # Passe le pipeline img2img
+        prompt=prompt_recu,
+        style_key=style_recu,
+        image_base64=image_b64_recu  # Passe l'image d'entrée
+    )
 
-        if not image_base64 or not prompt:
-            return jsonify({'error': 'Missing image_base64 or prompt'}), 400
+    if image_en_base64 is None:
+        return jsonify({"error": "Erreur interne"}), 500
 
-        # Décodage de l'image d'entrée
-        image_data = base64.b64decode(image_base64)
-        init_image = PIL.Image.open(io.BytesIO(image_data)).convert("RGB")
-
-        # Démarrer le thread de génération
-        generation_thread = threading.Thread(target=run_img2img_generation, args=(init_image, prompt))
-        generation_thread.start()
-
-        return jsonify({'status': 'started'})
-
-    except Exception as e:
-        return jsonify({'error': f"Échec du démarrage de la génération: {str(e)}"}), 500
+    # Le JS attend "generated_image"
+    return jsonify({"generated_image": image_en_base64})
 
 
 # --- Route de PROGRESSION ---

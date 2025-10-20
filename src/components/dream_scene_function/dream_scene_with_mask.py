@@ -12,9 +12,7 @@ import src.user_consts as consts
 import PIL
 import torch
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
+
 import random
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -30,6 +28,9 @@ def dream_scene_with_mask(idx, scene, out_fpath):
     Returns:
         None
     """
+    model = LCMTextToImage()
+    model.init()
+    lcm_diffusion_setting = LCMDiffusionSetting()
     print("scene", idx, "=>", scene)
     duration = scene['end'] - scene['start']
     prompt = scene['text'].strip()
