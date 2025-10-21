@@ -12,9 +12,7 @@ import src.user_consts as consts
 import PIL
 import torch
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
+
 
 def dream_scene_txt_two_image(idx, scene, out_fpath):
     """
@@ -28,6 +26,9 @@ def dream_scene_txt_two_image(idx, scene, out_fpath):
     Returns:
         None
     """
+    model = LCMTextToImage()
+    model.init()
+    lcm_diffusion_setting = LCMDiffusionSetting()
     print("scene", idx, "=>", scene)
     duration = scene['end'] - scene['start']
     prompt = scene['text'].strip()
