@@ -18,7 +18,8 @@ from lib.fastsdcpu.models.lcmdiffusion_setting import LCMLora, LCMDiffusionSetti
 
 from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
-from src.components.dream_scene_function import dream_scene_inter_pos_neg, dream_scene_img_two_image
+from src.components.dream_scene_function import dream_scene_inter_pos_neg, dream_scene_img_two_image, \
+    choose_best_strategy
 from src.components.dream_scene_function import dream_scene_inter_one_prompt
 from src.components.dream_scene_function import dream_scene_interpolation_two_prompt
 from src.user_consts import STYLES
@@ -134,6 +135,8 @@ def inpainting():
         if mask_image is None:
             return jsonify({"error": "Mask could not be created or found."}), 400
 
+        prompt = choose_best_strategy(prompt, mode="inpainting", input_image=init_image, mask_image=mask_image)
+
         inpainted = generate_inpainted_image(prompt, init_image, mask_image, style)
 
         output_dir = 'static/outputs'
@@ -203,8 +206,8 @@ def load_pipeline():
 
     try:
         # Tente d'utiliser le GPU (cuda)
-        device = "cuda"
-        dtype = torch.float16
+        device = "cpu"
+        dtype = torch.float32
 
         adapter = MotionAdapter.from_pretrained("wangfuyun/AnimateLCM", torch_dtype=dtype)
         pipe_animate = AnimateDiffPipeline.from_pretrained(
@@ -266,6 +269,8 @@ def generate_text_to_image_lora():
             style_prompt = consts.STYLES[style_key]
             final_prompt = f"{prompt}, {style_prompt}"
 
+
+
         print(f"--- Requête LoRA reçue ---")
         print(f"Prompt final: {final_prompt}")
 
@@ -279,7 +284,7 @@ def generate_text_to_image_lora():
             print(f"Erreur décodage/sauvegarde LoRA: {str(e)}")
             return jsonify(error=f"Erreur lors du décodage/sauvegarde du fichier LoRA: {str(e)}"), 400
 
-
+        final_prompt = choose_best_strategy(final_prompt, mode="lora", lora_path=lora_temp_path)
 
         lora_config = LCMLora(
 
@@ -340,9 +345,14 @@ def text_to_animation():
 
     from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
 
-    prompt = choose_best_strategy(prompt, mode="animation")
-
     pipe_animate = load_pipeline()
+
+    print("😱 pipeline good")
+
+    prompt = choose_best_strategy(prompt, mode="animation", pipeline_animation=pipe_animate)
+
+    print("😱 prompt after strategy", prompt)
+
     if style != '':
         prompt = f"{prompt}, {consts.STYLES.get(style, '')}"
     print(prompt)
@@ -352,7 +362,7 @@ def text_to_animation():
         num_frames=16,
         guidance_scale=2.0,
         num_inference_steps=6,
-        generator=torch.Generator("cuda").manual_seed(0), # cuda ou cpu
+        generator=torch.Generator("cpu").manual_seed(0), # cuda ou cpu
     )
     frames = output.frames[0]
 

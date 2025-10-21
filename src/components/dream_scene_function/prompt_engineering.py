@@ -46,6 +46,10 @@ def enhance_prompt(prompt: str) -> str:
     text = text.strip()
     text = re.sub(r"\n+", " ", text)
 
+    sentences = re.split(r'(?<=[.!?])\s+', text)
+    if len(sentences) > 1 and not sentences[-1].endswith(('.', '!', '?')):
+        text = " ".join(sentences[:-1])
+
     if "Output only the improved prompt" in text:
         text = text.split("Output only the improved prompt")[-1].strip()
 
