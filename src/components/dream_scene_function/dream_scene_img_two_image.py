@@ -1,64 +1,70 @@
-from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
-from diffusers import StableDiffusionPipeline, StableDiffusionInpaintPipeline
-
-from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
-from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
-from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline, get_image_to_image_pipeline
-from src.components.create_video_from_images import create_video_from_list_of_images, combine_multiple_mp4_files
-
-import json
+import imageio.v3 as iio
 import os
 import src.user_consts as consts
-import PIL
-import torch
+import base64
+import io
+import uuid
+from PIL import Image
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
+from lib.fastsdcpu.pipelines.lcm import get_image_to_image_pipeline, get_lcm_model_pipeline
 
-# Génération d'une scène par image-to-image
-def dream_scene_img_two_image(idx, scene, out_fpath):
+TARGET_SIZE = (512, 512)
+
+
+
+def dream_scene_img_two_image(prompt, style_key, image_base64):
     """
-    Genere une scène vidéo à partir d'une description textuelle en utilisant une approche image-à-image.
-
-    Args:
-        idx:
-        scene:
-        out_fpath:
-
-    Returns:
-        None
+    Génère une image en utilisant un pipeline img2img, à partir d'un prompt,
+    d'un style et d'une image d'entrée en base64.
     """
-    print("scene", idx, "=>", scene)
-    duration = scene['end'] - scene['start']
-    prompt = scene['text'].strip()
-    prompt = prompt if prompt else "still frame, cinematic"
+    pipeline_img2img = get_image_to_image_pipeline(get_lcm_model_pipeline())
+    try:
+        image_bytes = base64.b64decode(image_base64)
+        buffer = io.BytesIO(image_bytes)
+        input_image = Image.open(buffer).convert("RGB")
+    except Exception as e:
+        print(f"Erreur lors du décodage de l'image base64 d'entrée : {e}")
+        return None
 
-    # Initialisation du pipeline de génération d'images
-    pipeline = get_lcm_model_pipeline()
-    lcm_diffusion_setting.prompt = prompt
-    result = pipeline(prompt=prompt, num_inference_steps=1, guidance_scale=1)
-    first_image = result.images[0]  # PIL.Image
+    try:
+        if input_image.size != TARGET_SIZE:
+            print(f"Redimensionnement de l'image d'entrée de {input_image.size} à {TARGET_SIZE}")
+            input_image = input_image.resize(TARGET_SIZE, Image.Resampling.LANCZOS)
 
-    nb_images = max(1, int(round(consts.FPS * duration)))
-    list_of_images = [first_image]
+    except Exception as e:
+        print(f"Erreur lors du redimensionnement de l'image : {e}")
+        return None
 
-    # Initialisation du pipeline image-to-image
-    img_to_img_pipeline = get_image_to_image_pipeline(pipeline)
+    style_description = consts.STYLES.get(style_key, style_key)
+    full_prompt = f"{prompt}, {style_description}"
+    print(f"Génération Img2Img pour le prompt : {full_prompt}")
 
-    # Génération des images intermédiaires
-    prev_image = first_image
-    for _ in range(nb_images - 1):
-        result_images = img_to_img_pipeline(
-            image=prev_image,
-            prompt=prompt,
-            negative_prompt="bad anatomy, deformed, ugly, disfigured",
-            num_inference_steps=4,
-            guidance_scale=1,
-            num_images_per_prompt=1,
-        )
-        next_image = result_images.images[0]
-        list_of_images.append(next_image)
-        prev_image = next_image
+    result = pipeline_img2img(
+        image=input_image,
+        prompt=full_prompt,
+        negative_prompt="bad anatomy, deformed, ugly, disfigured",
+        num_inference_steps=4,
+        guidance_scale=1,
+    )
+    generated_image = result.images[0]
 
-    create_video_from_list_of_images(list_of_images, duration, out_fpath)
+    try:
+        output_dir = consts.OUT_IMAGES_TRANSCRIPTION_FOLDER
+        os.makedirs(output_dir, exist_ok=True)
+        filename = f"{uuid.uuid4()}.png"
+        out_fpath = os.path.join(output_dir, filename)
+        iio.imwrite(out_fpath, generated_image)
+        print(f"Image sauvegardée ici : {out_fpath}")
+    except Exception as e:
+        print(f"Erreur lors de la sauvegarde de l'image : {e}")
+
+    try:
+        buffer = io.BytesIO()
+        generated_image.save(buffer, format="PNG")
+        image_bytes = buffer.getvalue()
+        image_base64_output = base64.b64encode(image_bytes).decode('utf-8')
+        return image_base64_output
+
+    except Exception as e:
+        print(f"Erreur lors de l'encodage en base64 : {e}")
+        return None

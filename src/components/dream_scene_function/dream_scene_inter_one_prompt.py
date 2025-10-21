@@ -1,20 +1,13 @@
 from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
 from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
-from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline, get_image_to_image_pipeline
-from src.components.create_video_from_images import create_video_from_list_of_images, combine_multiple_mp4_files
+from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
+from src.components.create_video_from_images import create_video_from_list_of_images
 
-import json
-import os
-import src.user_consts as consts
 import torch
 from tqdm import tqdm
 import numpy as np
-import PIL
 
 
-model = LCMTextToImage()
-model.init()
-lcm_diffusion_setting = LCMDiffusionSetting()
 
 def slerp(v0, v1, num, t0=0, t1=1):
     """
@@ -65,6 +58,9 @@ def dream_scene_inter_one_prompt(idx, scene, out_fpath):
     Returns:
         None
     """
+    model = LCMTextToImage()
+    model.init()
+    lcm_diffusion_setting = LCMDiffusionSetting()
     print("scene", idx, "=>", scene)
     duration = scene['end'] - scene['start']
     prompt = scene['text'].strip() or "cinematic still frame"
@@ -73,7 +69,7 @@ def dream_scene_inter_one_prompt(idx, scene, out_fpath):
     pipeline = get_lcm_model_pipeline()
     lcm_diffusion_setting.prompt = prompt
 
-    num_frames = max(10, int(round(consts.FPS * duration)))
+    num_frames = 24
     num_inference_steps = 4
     guidance_scale = 1.0
 
