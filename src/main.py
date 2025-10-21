@@ -9,8 +9,9 @@ import random
 
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
 from diffusers.utils import export_to_gif
-from diffusers import StableDiffusionInpaintPipeline
-from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
+
+from diffusers import StableDiffusionInpaintPipeline  # Ajouté
+from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline  # Ajouté
 
 from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
 
@@ -38,14 +39,12 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 current_progress = 0
 
 # --- BLOC Galerie et Classement (INCHANGÉ) ---
-
 gallery_images = []
 
 
 def classify_and_sort_images(base64_images_list):
     """
     !!! PLACEHOLDER À REMPLACER !!!
-    Ceci est un simulateur. Il classe les images au hasard.
     """
     print("--- ATTENTION : Utilisation du CLASSEMENT SIMULÉ (PLACEHOLDER) ---")
 
@@ -61,6 +60,27 @@ def classify_and_sort_images(base64_images_list):
 
 
 # --- FIN BLOC Galerie et Classement ---
+
+# --- BLOC Chargement Pipeline Inpainting (INCHANGÉ) ---
+def load_inpainting_pipeline():
+    """Charge et configure le pipeline Inpainting sur le CPU."""
+    if 'pipe_inpainting' in pipeline_cache:
+        return pipeline_cache['pipe_inpainting']
+
+    try:
+        print("Chargement du pipeline Inpainting (une seule fois)...")
+        pipeline_base = get_lcm_model_pipeline()
+        components = pipeline_base.components
+        inpainting_pipeline = StableDiffusionInpaintPipeline(**components).to("cpu")
+        pipeline_cache['pipe_inpainting'] = inpainting_pipeline
+        print("Pipeline Inpainting chargé et mis en cache.")
+        return inpainting_pipeline
+    except Exception as e:
+        print(f"Erreur lors du chargement du pipeline inpainting : {e}")
+        return None
+
+
+# --- FIN BLOC ---
 
 
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
@@ -124,80 +144,41 @@ def handle_text_to_image():
     })
 
 
-def load_inpainting_pipeline():
-    """Charge et configure le pipeline Inpainting sur le CPU."""
-    if 'pipe_inpainting' in pipeline_cache:
-        return pipeline_cache['pipe_inpainting']
-
-    try:
-        print("Chargement du pipeline Inpainting (une seule fois)...")
-        # 1. Charge le modèle de base (comme le faisait votre fonction)
-        pipeline_base = get_lcm_model_pipeline()
-
-        # 2. Crée le pipeline inpainting à partir des composants
-        components = pipeline_base.components
-        inpainting_pipeline = StableDiffusionInpaintPipeline(**components).to("cpu")
-
-        # 3. Met en cache
-        pipeline_cache['pipe_inpainting'] = inpainting_pipeline
-        print("Pipeline Inpainting chargé et mis en cache.")
-        return inpainting_pipeline
-
-    except Exception as e:
-        print(f"Erreur lors du chargement du pipeline inpainting : {e}")
-        return None
-
-
-# --- FIN BLOC AJOUTÉ ---
-
-
-# ... (vos routes text_to_image_interpolation, text_to_image, etc.)
-
-
 @app.route("/generate/inpainting", methods=["POST"])
 def inpainting():
+    # ... (code inchangé) ...
     try:
-        # --- DÉBUT DE LA MODIFICATION ---
-
-        # 1. Charger le pipeline depuis le cache (ou le créer s'il n'existe pas)
         pipe_inpainting = load_inpainting_pipeline()
         if pipe_inpainting is None:
             return jsonify({"error": "Échec du chargement du modèle inpainting"}), 500
 
-        # --- (Partie 2: Récupération des données - INCHANGÉ) ---
         data = request.get_json()
         prompt = data.get("prompt", "")
         style = data.get("style", "")
-
         image_base64 = data.get("image_base64", None)
-        # ... (le reste de la récupération des données est inchangé) ...
+        if not image_base64:
+            return jsonify({"error": "No base64 image provided"}), 400
         image_bytes = base64.b64decode(image_base64)
         init_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
-
         mask_image = None
         mask_data = data.get("mask_data", None)
         if mask_data:
             mask_bytes = base64.b64decode(mask_data)
             mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
             mask_image = Image.eval(mask_image, lambda x: 255 - x)
-
         mask_prompt = data.get("mask_prompt", None)
         if mask_prompt and not mask_image:
             mask_image = generate_mask_from_prompt(mask_prompt, init_image.size)
-
         if mask_image is None:
             return jsonify({"error": "Mask could not be created or found."}), 400
 
-        # 2. Générer la liste des 4 images PIL en passant le pipeline chargé
         inpainted_images_list = generate_inpainted_image(
             prompt,
             init_image,
             mask_image,
             style,
-            pipe_inpainting  # <-- On passe le pipeline !
+            pipe_inpainting
         )
-
-        # --- (Le reste de la fonction est inchangé) ---
 
         if not inpainted_images_list or len(inpainted_images_list) == 0:
             return jsonify({"error": "Erreur interne lors de la génération inpainting"}), 500
@@ -208,7 +189,6 @@ def inpainting():
 
         print(f"Conversion de {len(inpainted_images_list)} images inpainting en base64...")
         for img_pil in inpainted_images_list:
-            # ... (conversion et sauvegarde) ...
             try:
                 timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
                 filename = f"inpainted_{timestamp}_{uuid.uuid4().hex[:6]}.png"
@@ -239,12 +219,12 @@ def inpainting():
             "generated_image": best_image_b64,
             "mask_image": mask_base64
         })
-
     except Exception as e:
         print("Erreur inpainting :", e)
         import traceback
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
+
 
 def generate_mask_from_prompt(mask_prompt, image_size):
     # ... (code inchangé) ...
@@ -280,7 +260,7 @@ def handle_image_to_image():
 
 
 def load_pipeline():
-    # ... (code inchangé) ...
+    # ... (code inchangé pour AnimateLCM) ...
     if 'pipe_animate' in pipeline_cache:
         return pipeline_cache['pipe_animate']
     try:
@@ -309,25 +289,38 @@ def load_pipeline():
 
 @app.route('/generate/text_to_image_lora', methods=['POST'])
 def generate_text_to_image_lora():
-    # ... (code inchangé) ...
+    """
+    Point de terminaison API pour la génération text2image avec un LoRA personnalisé.
+    MODIFIÉ pour générer 4 images, classer, et stocker.
+    """
     lora_temp_path = f"temp_lora_{uuid.uuid4()}.safetensors"
     model = LCMTextToImage()
-    model.init()
+    # model.init() # <-- On init après la config
+
     try:
+        # 1. Récupérer les données JSON (inchangé)
         data = request.get_json()
         if not data:
             return jsonify(error="Aucune donnée JSON reçue"), 400
+
         safetensors_b64 = data.get('safetensors')
         prompt = data.get('prompt')
         style_key = data.get('style')
+
+        # 2. Valider les entrées (inchangé)
         if not all([safetensors_b64, prompt]):
             return jsonify(error="Champs manquants: 'safetensors' ou 'prompt' requis"), 400
+
+        # 3. Construire le prompt final (inchangé)
         final_prompt = prompt
         if style_key and style_key in consts.STYLES:
             style_prompt = consts.STYLES[style_key]
             final_prompt = f"{prompt}, {style_prompt}"
+
         print(f"--- Requête LoRA reçue ---")
         print(f"Prompt final: {final_prompt}")
+
+        # 4. Décoder et sauvegarder le fichier LoRA (inchangé)
         try:
             safetensors_data = base64.b64decode(safetensors_b64)
             with open(lora_temp_path, "wb") as f:
@@ -336,10 +329,13 @@ def generate_text_to_image_lora():
         except Exception as e:
             print(f"Erreur décodage/sauvegarde LoRA: {str(e)}")
             return jsonify(error=f"Erreur lors du décodage/sauvegarde du fichier LoRA: {str(e)}"), 400
+
+        # 5. Configurer le pipeline (inchangé)
         lora_config = LCMLora(
             base_model_id="Lykon/dreamshaper-8",
             lcm_lora_id=lora_temp_path
         )
+
         settings = LCMDiffusionSetting(
             prompt=final_prompt,
             negative_prompt="bad quality, worst quality, blurry",
@@ -350,23 +346,56 @@ def generate_text_to_image_lora():
             image_height=512,
             guidance_scale=0.5,
             diffusion_task=DiffusionTask.text_to_image.value,
+            # PAS de num_images_per_prompt=4 !
         )
+
         print("Configuration du pipeline LoRA...")
         model.init(lcm_diffusion_setting=settings)
-        print("Génération de l'image LoRA...")
-        images = model.generate(lcm_diffusion_setting=settings)
-        generated_image = images[0]
-        print("Image générée !")
-        buffer = io.BytesIO()
-        generated_image.save(buffer, format="PNG")
-        generated_image_b64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
-        return jsonify(generated_image=generated_image_b64)
+
+        # --- DÉBUT DE LA MODIFICATION ---
+
+        # 6. Boucle de génération
+        base64_images_list = []
+        num_images_to_generate = 4
+        print(f"Génération de {num_images_to_generate} images LoRA (une par une)...")
+
+        for i in range(num_images_to_generate):
+            print(f"Génération image LoRA {i + 1}/{num_images_to_generate}...")
+
+            # 6a. Générer une image
+            images = model.generate(lcm_diffusion_setting=settings)
+            generated_image = images[0]  # Récupère la première image (type PIL.Image)
+
+            # 6b. Convertir l'image (format PIL) en chaîne base64
+            buffer = io.BytesIO()
+            generated_image.save(buffer, format="PNG")
+            generated_image_b64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+            base64_images_list.append(generated_image_b64)
+
+        print("Génération LoRA terminée. Classement...")
+
+        # 7. Classer les images
+        sorted_scored_images = classify_and_sort_images(base64_images_list)
+
+        # 8. Ajouter à la galerie
+        gallery_images.extend(sorted_scored_images)
+
+        # 9. Sélectionner la meilleure image
+        best_image_b64 = sorted_scored_images[0][0]
+
+        # 10. Renvoyer l'image générée au client
+        return jsonify(generated_image=best_image_b64)
+
+        # --- FIN DE LA MODIFICATION ---
+
     except Exception as e:
         print(f"Erreur majeure dans /generate/text_to_image_lora: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify(error=str(e)), 500
+
     finally:
+        # Bloc de nettoyage (inchangé)
         if os.path.exists(lora_temp_path):
             try:
                 os.remove(lora_temp_path)
