@@ -67,7 +67,7 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
     pipeline = get_lcm_model_pipeline()
     device = getattr(pipeline, "device", torch.device("cuda" if torch.cuda.is_available() else "cpu"))
 
-    num_interpolation_steps = 1
+    num_interpolation_steps = 24
     num_inference_steps = 4
     guidance_scale = 1.0
     height, width = 512, 512
