@@ -9,6 +9,8 @@ import torch
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
 from diffusers.utils import export_to_gif
 
+from src.components.add_metadata import ajouter_metadonnee
+from src.components.add_watermark import ajouter_filigrane_gif
 from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
 
 import src.user_consts as consts
@@ -357,7 +359,12 @@ def text_to_animation():
     file_name = f"animatelcm_{safe_prompt}.gif"
     out_path = os.path.join(OUTPUT_DIR, file_name)
     export_to_gif(frames, out_path)
-
+    ajouter_filigrane_gif(out_path)
+    metadonnees = (f"Prompt : {prompt}, "
+                   f"Negative prompt: bad quality, worse quality, low resolution, "
+                   f"Steps: 6, Frames: 16, Sampler: LCMScheduler, CFG scale: 2.0, "
+                   f"Seed: 0, Size: 512x512, Model: emilianJR/epiCRealism with wangfuyun/AnimateLCM")
+    ajouter_metadonnee(out_path, metadonnees)
     generated_video_url = f"http://127.0.0.1:5005/{out_path}"
 
     # 7. Retour de l'animation encodée en JSON
