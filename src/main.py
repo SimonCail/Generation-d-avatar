@@ -377,17 +377,21 @@ def serve_generated_video(filename):
 
 
 
-@app.route('/generate/get_progress', methods=['OPTIONS', 'POST', 'GET'])
+@app.route('/generate/get_progress', methods=['POST'])
 def get_progress():
-    """
-    Route "placeholder" pour la barre de progression.
-    Elle ne fait rien, mais évite les erreurs 404.
-    """
+    global current_progress
 
-    if request.method == 'OPTIONS':
-        return jsonify(success=True), 200
+    current_progress += 5
+    if current_progress > 95:
+        current_progress = 95
 
-    return jsonify(progress_value=50, status="running")
+    print(f"Envoi de la progression : {current_progress}")
+
+    # Le JavaScript attend "progress_value"
+    return jsonify({
+        "progress_value": current_progress
+    })
+
 
 
 

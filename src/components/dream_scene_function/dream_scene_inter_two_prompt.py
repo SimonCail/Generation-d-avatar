@@ -4,6 +4,7 @@ import numpy as np
 from tqdm import tqdm
 from src.components.create_video_from_images import create_video_from_list_of_images
 from src.components.dream_scene_function.prompt_engineering import enhance_prompt
+from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
 
 # --- Spherical interpolation ---
 def slerp(v0, v1, num, t0=0, t1=1):
@@ -35,28 +36,13 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
     duration = scene['end'] - scene['start']
 
     # === Prompts à interpoler ===
-    base_prompt = scene["text"].strip()
+    base_prompt_origin = scene["text"].strip()
 
-    enhanced_prompt1 = enhance_prompt(base_prompt)
+    base_prompt = choose_best_strategy(base_prompt_origin, mode="interpolation")
 
-    # Nettoyage de la sortie (empêche le modèle de renvoyer la consigne)
-    if "User prompt:" in enhanced_prompt1:
-        enhanced_prompt1 = enhanced_prompt1.split("User prompt:")[-1].strip()
+    print(base_prompt)
 
-    if "You are an expert" in enhanced_prompt1:
-        enhanced_prompt1 = enhanced_prompt1.split("You are an expert")[-1].strip()
-
-    # Optionnel : supprimer les phrases de consigne restantes
-    if "Rewrite the user's prompt" in enhanced_prompt1:
-        enhanced_prompt1 = enhanced_prompt1.split("Rewrite the user's prompt")[-1].strip()
-
-    # Si le modèle ne renvoie rien de propre, repli sur le prompt original
-    if len(enhanced_prompt1) < 10:
-        enhanced_prompt1 = base_prompt
-
-    print(enhanced_prompt1)
-
-    prompts = [base_prompt, enhanced_prompt1]
+    prompts = [base_prompt_origin, base_prompt]
 
     negative_prompts = [
         "poorly drawn, cartoon, 2d, sketch, anime, disfigured, bad art, deformed, lowres, blurry",
