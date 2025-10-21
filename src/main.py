@@ -31,6 +31,8 @@ pipeline_cache = {}
 OUTPUT_DIR = "static/outputs"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+current_progress = 0
+
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
 def generate_text_to_image_interpolation():
     # récupère le JSON envoyé par ton front
@@ -86,11 +88,6 @@ def generate_text_to_image_interpolation():
         "generated_video": generated_video_url
     })
 
-@app.route('/static/outputs/<path:filename>')
-def serve_generated_video(filename):
-    """Permet d’accéder à la vidéo depuis le navigateur"""
-    return send_file(os.path.join(OUTPUT_DIR, filename), mimetype='video/mp4')
-
 @app.route('/generate/text_to_image', methods=['POST'])
 def handle_text_to_image():
     data = request.json
@@ -107,21 +104,6 @@ def handle_text_to_image():
         "generated_image": image_en_base64
     })
 
-current_progress = 0
-
-@app.route('/generate/get_progress', methods=['POST'])
-def get_progress():
-    global current_progress
-
-    current_progress += 5
-    if current_progress > 95:
-        current_progress = 95
-
-    print(f"Envoi de la progression : {current_progress}")
-
-    return jsonify({
-        "progress_value": current_progress
-    })
 
 @app.route("/generate/inpainting", methods=["POST"])
 def inpainting():
@@ -252,24 +234,6 @@ def load_pipeline():
         print(f"Erreur lors du chargement du pipeline : {e}")
         # En cas d'échec du chargement du pipeline, on renvoie None pour gérer l'erreur dans la route
         return None
-
-
-# --- Route de PROGRESSION ---
-@app.route('/generate/get_progress', methods=['POST'])
-def get_progress():
-    global current_progress
-
-    current_progress += 5
-    if current_progress > 95:
-        current_progress = 95
-
-    print(f"Envoi de la progression : {current_progress}")
-
-    # Le JavaScript attend "progress_value"
-    return jsonify({
-        "progress_value": current_progress
-    })
-
 
 
 @app.route('/generate/text_to_image_lora', methods=['POST'])
