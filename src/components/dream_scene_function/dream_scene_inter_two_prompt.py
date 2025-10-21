@@ -38,7 +38,7 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
     # === Prompts à interpoler ===
     base_prompt_origin = scene["text"].strip()
 
-    base_prompt = choose_best_strategy(base_prompt_origin, mode="interpolation")
+    base_prompt = choose_best_strategy(base_prompt_origin, interpolation_type="double_prompt" ,mode="interpolation")
 
     print(base_prompt)
 

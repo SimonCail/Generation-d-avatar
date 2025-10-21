@@ -338,6 +338,10 @@ def text_to_animation():
     prompt = data.get('prompt', '')
     style = data.get('style', '')
 
+    from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
+
+    prompt = choose_best_strategy(prompt, mode="animation")
+
     pipe_animate = load_pipeline()
     if style != '':
         prompt = f"{prompt}, {consts.STYLES.get(style, '')}"
