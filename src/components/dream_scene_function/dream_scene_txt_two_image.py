@@ -1,4 +1,4 @@
-import imageio.v3 as iio  # Importation recommandée (v3)
+import imageio.v3 as iio
 import os
 import src.user_consts as consts
 from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
@@ -6,13 +6,8 @@ from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
 
 import base64
 import io
-import uuid  # Pour générer des noms de fichiers uniques
+import uuid
 
-
-
-
-# --- 3. Définition de la fonction de génération ---
-# (C'est votre code corrigé, maintenant c'est une fonction "helper")
 def dream_scene_txt_two_image(prompt, style):
     """
     Génère une image, la sauvegarde localement et la retourne en base64.
