@@ -7,6 +7,7 @@ import os
 from datetime import datetime
 
 from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
+from src.components.dream_scene_function.dream_scene_mask_generator import generate_mask_from_prompt
 
 app = Flask(__name__)
 CORS(app)
@@ -43,10 +44,22 @@ def inpainting():
         mask_image = None
         mask_data = data.get("mask_data", None)
         if mask_data:
+            # CAS 1 : L'utilisateur a dessiné le masque
+            print("--- Mode: Masque Dessiné ---")
             mask_bytes = base64.b64decode(mask_data)
             mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
             # inversion du masque
             mask_image = Image.eval(mask_image, lambda x: 255 - x)
+
+        mask_prompt = data.get("mask_prompt", None)
+        if mask_prompt and not mask_image:
+            # CAS 2 : L'utilisateur a fourni un prompt pour générer le masque
+            print(f"--- Mode: Masque Automatique via Prompt : '{mask_prompt}' ---")
+            # ======================================================================
+            # MODIFICATION CLÉ : On appelle la vraie fonction importée.
+            # Elle prend maintenant l'image entière en paramètre, pas juste sa taille.
+            mask_image = generate_mask_from_prompt(init_image, mask_prompt)
+            # ======================================================================
 
         mask_prompt = data.get("mask_prompt", None)
         if mask_prompt and not mask_image:
