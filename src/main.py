@@ -1,100 +1,141 @@
-from PIL import Image, ImageDraw
-from flask import Flask, jsonify , request
-from flask_cors import CORS
-import io
 import base64
+import io
 import os
-from datetime import datetime
+import uuid
+import src.user_consts as consts
 
-from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
+from flask import Flask, request, jsonify
+from flask_cors import CORS
+
+from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
+from lib.fastsdcpu.models.lcmdiffusion_setting import LCMLora, LCMDiffusionSetting, DiffusionTask
+
+
+print("Initialisation du modèle IA (LCMTextToImage)...")
+model = LCMTextToImage()
+
+model.init(lcm_diffusion_setting=LCMDiffusionSetting())
+print("Modèle IA prêt.")
+
 
 app = Flask(__name__)
-CORS(app)
+CORS(app)  
 
-# Exemple d'une route GET.
+
 @app.route('/api/connecter', methods=['GET'])
 def connecter():
-    # Se connecter ici à la base de données.
-    # Implanter toutes les opérations sur la manipulation des données.
     return jsonify(message='La connexion est bien établie.')
 
 @app.route('/test', methods=['GET'])
 def test():
     return jsonify(message='Test réussi.')
 
-@app.route("/generate/get_progress", methods=["POST"])
-def get_progress():
-    return jsonify({"progress": 100})
 
-@app.route("/generate/inpainting", methods=["POST"])
-def inpainting():
+@app.route('/generate/text_to_image_lora', methods=['POST'])
+def generate_text_to_image_lora():
+    """
+    Point de terminaison API pour la génération text2image avec un LoRA personnalisé.
+    """
+
+    lora_temp_path = f"temp_lora_{uuid.uuid4()}.safetensors"
+
     try:
+        # 1. Récupérer les données JSON envoyées par le client (test_tabs.html)
         data = request.get_json()
-        prompt = data.get("prompt", "")
-        style = data.get("style", "")
+        if not data:
+            return jsonify(error="Aucune donnée JSON reçue"), 400
 
-        image_base64 = data.get("image_base64", None)
-        if not image_base64:
-            return jsonify({"error": "No base64 image provided"}), 400
+        safetensors_b64 = data.get('safetensors')
+        prompt = data.get('prompt')
+        style_key = data.get('style')
 
-        image_bytes = base64.b64decode(image_base64)
-        init_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+        # 2. Valider les entrées
+        if not all([safetensors_b64, prompt]):
+            return jsonify(error="Champs manquants: 'safetensors' ou 'prompt' requis"), 400
 
-        mask_image = None
-        mask_data = data.get("mask_data", None)
-        if mask_data:
-            mask_bytes = base64.b64decode(mask_data)
-            mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
-            # inversion du masque
-            mask_image = Image.eval(mask_image, lambda x: 255 - x)
+        # 3. Construire le prompt final avec le style (depuis user_consts.py)
+        final_prompt = prompt
+        if style_key and style_key in consts.STYLES:
+            style_prompt = consts.STYLES[style_key]
+            final_prompt = f"{prompt}, {style_prompt}"
 
-        mask_prompt = data.get("mask_prompt", None)
-        if mask_prompt and not mask_image:
-            mask_image = generate_mask_from_prompt(mask_prompt, init_image.size)
+        print(f"--- Requête LoRA reçue ---")
+        print(f"Prompt final: {final_prompt}")
 
-        if mask_image is None:
-            return jsonify({"error": "Mask could not be created or found."}), 400
+        # 4. Décoder et sauvegarder le fichier LoRA temporairement
+        try:
+            safetensors_data = base64.b64decode(safetensors_b64)
+            with open(lora_temp_path, "wb") as f:
+                f.write(safetensors_data)
+            print(f"Fichier LoRA sauvegardé temporairement: {lora_temp_path}")
+        except Exception as e:
+            print(f"Erreur décodage/sauvegarde LoRA: {str(e)}")
+            return jsonify(error=f"Erreur lors du décodage/sauvegarde du fichier LoRA: {str(e)}"), 400
 
-        inpainted = generate_inpainted_image(prompt, init_image, mask_image, style)
+      
 
-        output_dir = 'static/outputs'
-        os.makedirs(output_dir, exist_ok=True)
+        lora_config = LCMLora(
+           
+            base_model_id="Lykon/dreamshaper-8",
 
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"inpainted_{timestamp}.png"
-        output_path = os.path.join(output_dir, filename)
+            lcm_lora_id=lora_temp_path
+        )
 
-        inpainted.save(output_path)
-        print(f"Image sauvegardée avec succès ici : {output_path}")
 
-        buffered_output = io.BytesIO()
-        inpainted.save(buffered_output, format="PNG")
-        generated_base64 = base64.b64encode(buffered_output.getvalue()).decode("utf-8")
+        settings = LCMDiffusionSetting()
+        settings.prompt = final_prompt
+        settings.negative_prompt = "bad quality, worst quality, blurry"
+        settings.inference_steps = 4
+        settings.use_lcm_lora = True
+        settings.lora.enabled = True
+        settings.lora.weight = 1.0
+        settings.lora.path = os.path.join(consts.IN_FOLDER, 'LoRA', 'style','3DRedmond15V-LiberteRedmond-3DRenderStyle-3DRenderAF.safetensors')
+        settings.diffusion_task = DiffusionTask.text_to_image.value
 
-        mask_base64 = None
-        if mask_image:
-            buffered_mask = io.BytesIO()
-            mask_image.save(buffered_mask, format="PNG")
-            mask_base64 = base64.b64encode(buffered_mask.getvalue()).decode("utf-8")
+        print("Configuration du pipeline LoRA...")
+        model.init(lcm_diffusion_setting=settings)
 
-        return jsonify({
-            "generated_image": generated_base64,
-            "mask_image": mask_base64
-        })
+      
+        print("Génération de l'image LoRA...")
+        images = model.generate(lcm_diffusion_setting=settings)
+        generated_image = images[0]  
+        print("Image générée !")
+
+  
+        buffer = io.BytesIO()
+        generated_image.save(buffer, format="PNG")
+        generated_image_b64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+
+        return jsonify(generated_image=generated_image_b64)
 
     except Exception as e:
-        print("Erreur inpainting :", e)
+        print(f"Erreur majeure dans /generate/text_to_image_lora: {str(e)}")
         import traceback
-        traceback.print_exc()
-        return jsonify({"error": str(e)}), 500
+        traceback.print_exc()  
+        return jsonify(error=str(e)), 500
+
+    finally:
+
+        if os.path.exists(lora_temp_path):
+            try:
+                os.remove(lora_temp_path)
+                print(f"Fichier LoRA temporaire supprimé: {lora_temp_path}")
+            except Exception as e:
+                print(f"Erreur lors de la suppression du fichier temp: {e}")
 
 
-def generate_mask_from_prompt(mask_prompt, image_size):
-    mask = Image.new("L", image_size, color="black")
-    draw = ImageDraw.Draw(mask)
-    w, h = image_size
-    draw.rectangle((w//4, h//4, 3*w//4, 3*h//4), fill="white")
-    return mask
+@app.route('/generate/get_progress', methods=['OPTIONS', 'POST', 'GET'])
+def get_progress():
+    """
+    Route "placeholder" pour la barre de progression.
+    Elle ne fait rien, mais évite les erreurs 404.
+    """
+
+    if request.method == 'OPTIONS':
+        return jsonify(success=True), 200
+
+    return jsonify(progress_value=50, status="running")
+
 
 
 if __name__ == '__main__':
