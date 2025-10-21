@@ -12,11 +12,8 @@ from src.components.dream_scene_function.dream_scene_mask_generator import gener
 app = Flask(__name__)
 CORS(app)
 
-# Exemple d'une route GET.
 @app.route('/api/connecter', methods=['GET'])
 def connecter():
-    # Se connecter ici à la base de données.
-    # Implanter toutes les opérations sur la manipulation des données.
     return jsonify(message='La connexion est bien établie.')
 
 @app.route('/test', methods=['GET'])
@@ -44,26 +41,15 @@ def inpainting():
         mask_image = None
         mask_data = data.get("mask_data", None)
         if mask_data:
-            # CAS 1 : L'utilisateur a dessiné le masque
             print("--- Mode: Masque Dessiné ---")
             mask_bytes = base64.b64decode(mask_data)
             mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
-            # inversion du masque
             mask_image = Image.eval(mask_image, lambda x: 255 - x)
 
         mask_prompt = data.get("mask_prompt", None)
         if mask_prompt and not mask_image:
-            # CAS 2 : L'utilisateur a fourni un prompt pour générer le masque
             print(f"--- Mode: Masque Automatique via Prompt : '{mask_prompt}' ---")
-            # ======================================================================
-            # MODIFICATION CLÉ : On appelle la vraie fonction importée.
-            # Elle prend maintenant l'image entière en paramètre, pas juste sa taille.
             mask_image = generate_mask_from_prompt(init_image, mask_prompt)
-            # ======================================================================
-
-        mask_prompt = data.get("mask_prompt", None)
-        if mask_prompt and not mask_image:
-            mask_image = generate_mask_from_prompt(mask_prompt, init_image.size)
 
         if mask_image is None:
             return jsonify({"error": "Mask could not be created or found."}), 400
@@ -102,14 +88,5 @@ def inpainting():
         return jsonify({"error": str(e)}), 500
 
 
-def generate_mask_from_prompt(mask_prompt, image_size):
-    mask = Image.new("L", image_size, color="black")
-    draw = ImageDraw.Draw(mask)
-    w, h = image_size
-    draw.rectangle((w//4, h//4, 3*w//4, 3*h//4), fill="white")
-    return mask
-
-
 if __name__ == '__main__':
-    # Lancement de l'application.
     app.run(debug=True, host='0.0.0.0', port=5005)
