@@ -4,18 +4,20 @@ import src.user_consts as consts
 import base64
 import io
 import uuid
-from PIL import Image, ImageOps
+from PIL import Image
 
-# La taille de travail standard pour ce modèle.
-# C'est une garantie que nous ne dépasserons pas la mémoire.
+from lib.fastsdcpu.pipelines.lcm import get_image_to_image_pipeline, get_lcm_model_pipeline
+
 TARGET_SIZE = (512, 512)
 
 
-def dream_scene_img_two_image(img_to_img_pipeline, prompt, style_key, image_base64):
+
+def dream_scene_img_two_image(prompt, style_key, image_base64):
     """
     Génère une image en utilisant un pipeline img2img, à partir d'un prompt,
     d'un style et d'une image d'entrée en base64.
     """
+    pipeline_img2img = get_image_to_image_pipeline(get_lcm_model_pipeline())
     try:
         image_bytes = base64.b64decode(image_base64)
         buffer = io.BytesIO(image_bytes)
@@ -37,7 +39,7 @@ def dream_scene_img_two_image(img_to_img_pipeline, prompt, style_key, image_base
     full_prompt = f"{prompt}, {style_description}"
     print(f"Génération Img2Img pour le prompt : {full_prompt}")
 
-    result = img_to_img_pipeline(
+    result = pipeline_img2img(
         image=input_image,
         prompt=full_prompt,
         negative_prompt="bad anatomy, deformed, ugly, disfigured",
