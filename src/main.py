@@ -5,17 +5,16 @@ import io
 import os
 import uuid
 
-from lib.fastsdcpu.models.lcmdiffusion_setting import LCMLora, DiffusionTask
 from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
 
 import src.user_consts as consts
-from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
 from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
 from components.dream_scene_function.dream_scene_txt_two_image import dream_scene_txt_two_image
+from lib.fastsdcpu.models.lcmdiffusion_setting import LCMLora, LCMDiffusionSetting, DiffusionTask
 
 from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
-from src.components.dream_scene_function import dream_scene_inter_pos_neg
+from src.components.dream_scene_function import dream_scene_inter_pos_neg, dream_scene_img_two_image
 from src.components.dream_scene_function import dream_scene_inter_one_prompt
 from src.components.dream_scene_function import dream_scene_interpolation_two_prompt
 from src.user_consts import STYLES
@@ -101,7 +100,6 @@ def handle_text_to_image():
     return jsonify({
         "generated_image": image_en_base64
     })
-
 
 current_progress = 0
 
@@ -189,13 +187,52 @@ def generate_mask_from_prompt(mask_prompt, image_size):
     draw.rectangle((w//4, h//4, 3*w//4, 3*h//4), fill="white")
     return mask
 
+@app.route('/generate/image_to_image', methods=['POST'])
+def handle_image_to_image():
+    data = request.json
+    prompt_recu = data.get('prompt')
+    style_recu = data.get('style')
+    image_b64_recu = data.get('image_base64')
+
+    if not all([prompt_recu, style_recu, image_b64_recu]):
+        return jsonify({"error": "Données manquantes (prompt, style ou image)"}), 400
+
+    image_en_base64 = dream_scene_img_two_image(
+        prompt=prompt_recu,
+        style_key=style_recu,
+        image_base64=image_b64_recu
+    )
+
+    if image_en_base64 is None:
+        return jsonify({"error": "Erreur interne"}), 500
+
+    return jsonify({"generated_image": image_en_base64})
+
+
+# --- Route de PROGRESSION ---
+@app.route('/generate/get_progress', methods=['POST'])
+def get_progress():
+    global current_progress
+
+    current_progress += 5
+    if current_progress > 95:
+        current_progress = 95
+
+    print(f"Envoi de la progression : {current_progress}")
+
+    # Le JavaScript attend "progress_value"
+    return jsonify({
+        "progress_value": current_progress
+    })
+
+
 
 @app.route('/generate/text_to_image_lora', methods=['POST'])
 def generate_text_to_image_lora():
     """
     Point de terminaison API pour la génération text2image avec un LoRA personnalisé.
     """
-    # Génère un nom de fichier unique pour éviter les conflits
+
     lora_temp_path = f"temp_lora_{uuid.uuid4()}.safetensors"
     model = LCMTextToImage()
     model.init()
@@ -208,7 +245,7 @@ def generate_text_to_image_lora():
 
         safetensors_b64 = data.get('safetensors')
         prompt = data.get('prompt')
-        style_key = data.get('style')  # Récupère la clé de style (ex: "anime")
+        style_key = data.get('style')
 
         # 2. Valider les entrées
         if not all([safetensors_b64, prompt]):
@@ -233,7 +270,10 @@ def generate_text_to_image_lora():
             print(f"Erreur décodage/sauvegarde LoRA: {str(e)}")
             return jsonify(error=f"Erreur lors du décodage/sauvegarde du fichier LoRA: {str(e)}"), 400
 
+
+
         lora_config = LCMLora(
+
             base_model_id="Lykon/dreamshaper-8",
 
             lcm_lora_id=lora_temp_path
@@ -281,6 +321,20 @@ def generate_text_to_image_lora():
                 print(f"Fichier LoRA temporaire supprimé: {lora_temp_path}")
             except Exception as e:
                 print(f"Erreur lors de la suppression du fichier temp: {e}")
+
+
+@app.route('/generate/get_progress', methods=['OPTIONS', 'POST', 'GET'])
+def get_progress():
+    """
+    Route "placeholder" pour la barre de progression.
+    Elle ne fait rien, mais évite les erreurs 404.
+    """
+
+    if request.method == 'OPTIONS':
+        return jsonify(success=True), 200
+
+    return jsonify(progress_value=50, status="running")
+
 
 
 if __name__ == '__main__':
