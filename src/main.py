@@ -1,3 +1,4 @@
+import numpy as np
 from PIL import Image, ImageDraw
 from datetime import datetime
 import base64
@@ -153,42 +154,60 @@ def inpainting():
         data = request.get_json()
         prompt = data.get("prompt", "")
         style = data.get("style", "")
-
         image_base64 = data.get("image_base64", None)
+
         if not image_base64:
             return jsonify({"error": "No base64 image provided"}), 400
 
+        # --- Charger l'image initiale ---
         image_bytes = base64.b64decode(image_base64)
         init_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
 
         mask_image = None
         mask_data = data.get("mask_data", None)
-        if mask_data:
-            print("--- Mode: Masque Dessiné ---")
-            mask_bytes = base64.b64decode(mask_data)
-            mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
-            mask_image = Image.eval(mask_image, lambda x: 255 - x)
-
         mask_prompt = data.get("mask_prompt", None)
-        if mask_prompt and not mask_image:
-            print(f"--- Mode: Masque Automatique via Prompt : '{mask_prompt}' ---")
-            mask_image = generate_mask_from_prompt(mask_prompt , init_image.size)
 
+        # === Cas 1 : masque dessiné (rouge sur le canvas) ===
+        if mask_data:
+            print("--- Mode: Masque dessiné (rouge) ---")
+            mask_bytes = base64.b64decode(mask_data)
+            mask_pil_rgb = Image.open(io.BytesIO(mask_bytes)).convert("RGB")
+
+            mask_array = np.array(mask_pil_rgb)
+            red_channel = mask_array[:, :, 0]
+            green_channel = mask_array[:, :, 1]
+            blue_channel = mask_array[:, :, 2]
+
+            # Détection des zones rouges
+            is_red_mask = (red_channel > 200) & (green_channel < 50) & (blue_channel < 50)
+
+            final_mask_array = np.zeros(red_channel.shape, dtype=np.uint8)
+            final_mask_array[is_red_mask] = 255
+            mask_image = Image.fromarray(final_mask_array, mode="L")
+
+        # === Cas 2 : masque généré automatiquement via un prompt ===
+        elif mask_prompt:
+            print(f"--- Mode: Masque automatique via prompt: '{mask_prompt}' ---")
+            mask_image = generate_mask_from_prompt(mask_prompt, init_image.size)
+
+        # === Cas d'erreur : aucun masque trouvé ni généré ===
         if mask_image is None:
             return jsonify({"error": "Mask could not be created or found."}), 400
 
+        # === Génération de l'image inpaintée ===
         inpainted = generate_inpainted_image(prompt, init_image, mask_image, style)
 
+        # Sauvegarde du résultat
         output_dir = 'static/outputs'
         os.makedirs(output_dir, exist_ok=True)
-
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         filename = f"inpainted_{timestamp}.png"
         output_path = os.path.join(output_dir, filename)
-
         inpainted.save(output_path)
-        print(f"Image sauvegardée avec succès ici : {output_path}")
 
+        print(f"✅ Image sauvegardée avec succès : {output_path}")
+
+        # Conversion en base64 pour retour JSON
         buffered_output = io.BytesIO()
         inpainted.save(buffered_output, format="PNG")
         generated_base64 = base64.b64encode(buffered_output.getvalue()).decode("utf-8")
@@ -205,10 +224,11 @@ def inpainting():
         })
 
     except Exception as e:
-        print("Erreur inpainting :", e)
+        print("❌ Erreur inpainting :", e)
         import traceback
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
+
 
 
 
