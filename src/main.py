@@ -7,6 +7,25 @@ import uuid
 import torch
 import random
 
+# --- NOUVEAUX IMPORTS pour le Scoring Esthétique ---
+import torch.nn.functional as F
+from torchvision import transforms
+from torchvision.transforms import functional as TF
+
+# On tente d'importer les modules requis pour le scoring
+# L'utilisateur doit s'assurer que CLIP.py et simulacra_fit_linear_model.py
+# sont accessibles (par ex. dans le même dossier ou via PYTHONPATH)
+try:
+    import clip
+    from simulacra_fit_linear_model import AestheticMeanPredictionLinearModel
+
+    SCORING_MODELS_AVAILABLE = True
+except ImportError as e:
+    print(f"--- ATTENTION : Import manquant pour le scoring ({e}). ---")
+    print("--- ATTENTION : Le CLASSEMENT SIMULÉ (PLACEHOLDER) sera utilisé. ---")
+    SCORING_MODELS_AVAILABLE = False
+# --- FIN NOUVEAUX IMPORTS ---
+
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
 from diffusers.utils import export_to_gif
 
@@ -38,28 +57,147 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 current_progress = 0
 
-# --- BLOC Galerie et Classement (INCHANGÉ) ---
+# --- BLOC Galerie et Classement (MODIFIÉ) ---
+
 gallery_images = []
+MODEL_AESTHETIC_PATH = "models/sac_public_2022_06_29_vit_b_16_linear.pth"
 
 
-def classify_and_sort_images(base64_images_list):
-    """
-    !!! PLACEHOLDER À REMPLACER !!!
-    """
-    print("--- ATTENTION : Utilisation du CLASSEMENT SIMULÉ (PLACEHOLDER) ---")
+def load_scoring_models():
+    """Charge les modèles CLIP et Aesthetic (une seule fois)."""
+    if 'clip_model' in pipeline_cache:
+        return (
+            pipeline_cache['clip_model'],
+            pipeline_cache['aesthetic_model'],
+            pipeline_cache['normalize'],
+            pipeline_cache['device']
+        )
 
+    if not SCORING_MODELS_AVAILABLE:
+        return None, None, None, None
+
+    try:
+        print("Chargement des modèles de scoring (une seule fois)...")
+        device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+
+        clip_model_name = 'ViT-B/16'
+        # clip.load retourne (modèle, preprocess)
+        clip_model, _ = clip.load(clip_model_name, jit=False, device=device)
+        clip_model.eval().requires_grad_(False)
+
+        normalize = transforms.Normalize(mean=[0.48145466, 0.4578275, 0.40821073],
+                                         std=[0.26862954, 0.26130258, 0.27577711])
+
+        # 512 est la dimension d'embedding pour ViT-B/16 CLIP
+        aesthetic_model = AestheticMeanPredictionLinearModel(512)
+
+        if not os.path.exists(MODEL_AESTHETIC_PATH):
+            print(f"--- ERREUR: Fichier modèle {MODEL_AESTHETIC_PATH} non trouvé! ---")
+            raise FileNotFoundError(f"Missing scoring model file: {MODEL_AESTHETIC_PATH}")
+
+        aesthetic_model.load_state_dict(torch.load(MODEL_AESTHETIC_PATH, map_location=device))
+        aesthetic_model = aesthetic_model.to(device)
+
+        pipeline_cache['clip_model'] = clip_model
+        pipeline_cache['aesthetic_model'] = aesthetic_model
+        pipeline_cache['normalize'] = normalize
+        pipeline_cache['device'] = device
+
+        print(f"Modèles de scoring chargés sur {device}.")
+        return clip_model, aesthetic_model, normalize, device
+
+    except Exception as e:
+        print(f"Erreur lors du chargement des modèles de scoring : {e}")
+        return None, None, None, None
+
+
+def get_aesthetic_score(pil_image, clip_model, aesthetic_model, normalize, device):
+    """Calcule le score esthétique pour une image PIL."""
+    try:
+        # Prétraitement de l'image
+        img = pil_image.convert('RGB')
+        img = TF.resize(img, 224, transforms.InterpolationMode.LANCZOS)
+        img = TF.center_crop(img, (224, 224))
+        img = TF.to_tensor(img).to(device)
+        img = normalize(img)
+
+        # Ajout de la dimension batch
+        img_batch = img[None, ...]
+
+        # Calcul de l'embedding CLIP
+        with torch.no_grad():
+            clip_image_embed = F.normalize(
+                clip_model.encode_image(img_batch).float(),
+                dim=-1
+            )
+
+            # Prédiction du score
+            score = aesthetic_model(clip_image_embed)
+
+        return score.item()
+    except Exception as e:
+        print(f"Erreur pendant le scoring d'une image: {e}")
+        return 0.0  # Retourne un score bas en cas d'erreur
+
+
+def _run_simulated_classification(base64_images_list):
+    """Fallback : Utilise le classement aléatoire simulé."""
+    print("--- ATTENTION : Utilisation du CLASSEMENT SIMULÉ (Fallback) ---")
     scored_images = []
     for img_b64 in base64_images_list:
         score = random.uniform(0.1, 1.0)
         scored_images.append((img_b64, score))
+    scored_images.sort(key=lambda x: x[1], reverse=True)
+    if scored_images:
+        print(f"Classement (simulé) terminé. Meilleur score: {scored_images[0][1]:.2f}")
+    return scored_images
 
+
+def classify_and_sort_images(base64_images_list):
+    """
+    Classe les images en base64 en utilisant le modèle esthétique CLIP.
+    Utilise un fallback simulé si les modèles ne sont pas disponibles.
+    """
+
+    # Tentative de chargement des modèles (ou récupération du cache)
+    clip_model, aesthetic_model, normalize, device = load_scoring_models()
+
+    # Si les modèles ne sont pas chargés (erreur, imports manquants...)
+    if not all([clip_model, aesthetic_model, normalize, device]):
+        return _run_simulated_classification(base64_images_list)
+
+    print(f"--- Classement réel (Aesthetic Model) de {len(base64_images_list)} images... ---")
+    scored_images = []
+
+    for img_b64 in base64_images_list:
+        try:
+            # 1. Décoder base64 en PIL Image
+            image_bytes = base64.b64decode(img_b64)
+            pil_image = Image.open(io.BytesIO(image_bytes))
+
+            # 2. Obtenir le score
+            score = get_aesthetic_score(pil_image, clip_model, aesthetic_model, normalize, device)
+
+            # 3. Stocker (image_base64, score)
+            scored_images.append((img_b64, score))
+
+        except Exception as e:
+            print(f"Erreur décodage/scoring image: {e}. Score de 0 attribué.")
+            scored_images.append((img_b64, 0.0))  # Score bas si erreur
+
+    # 4. Trier par score (du plus haut au plus bas)
     scored_images.sort(key=lambda x: x[1], reverse=True)
 
-    print(f"Classement (simulé) terminé. Meilleur score: {scored_images[0][1]:.2f}")
+    if scored_images:
+        print(f"Classement (réel) terminé. Meilleur score: {scored_images[0][1]:.4f}")
+    else:
+        print("Classement (réel) terminé. Aucune image à classer.")
+
     return scored_images
 
 
 # --- FIN BLOC Galerie et Classement ---
+
 
 # --- BLOC Chargement Pipeline Inpainting (INCHANGÉ) ---
 def load_inpainting_pipeline():
@@ -352,7 +490,7 @@ def generate_text_to_image_lora():
         print("Configuration du pipeline LoRA...")
         model.init(lcm_diffusion_setting=settings)
 
-        # --- DÉBUT DE LA MODIFICATION ---
+        # --- DÉBUT DE LA MODIFICATION (inchangé) ---
 
         # 6. Boucle de génération
         base64_images_list = []
@@ -374,7 +512,7 @@ def generate_text_to_image_lora():
 
         print("Génération LoRA terminée. Classement...")
 
-        # 7. Classer les images
+        # 7. Classer les images (MAINTENANT RÉEL)
         sorted_scored_images = classify_and_sort_images(base64_images_list)
 
         # 8. Ajouter à la galerie
