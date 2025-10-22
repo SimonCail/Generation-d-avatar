@@ -16,7 +16,7 @@ DEBUG_CACHE = True
 def _make_cache_key(**kwargs) -> str:
     clean_kwargs = {}
     for k, v in kwargs.items():
-        if v is None:
+        if k == "full_prompt" or v is None:
             continue
         if isinstance(v, float):
             v = round(v, 4)
@@ -83,12 +83,12 @@ def load_image_from_cache(**kwargs):
     cache = _load_global_cache()
     key = _make_cache_key(**kwargs)
     if DEBUG_CACHE:
-        print(f"[CACHE LOAD] key={key}")
+        print(f"Cache load key={key}")
     item = cache.get(key)
     if item:
-        print(f"[CACHE HIT ✅] {key}")
+        print(f"Cache {key}")
     else:
-        print(f"[CACHE MISS ❌] {key}")
+        print(f"No cache {key}")
     return item["image_base64"] if item else None
 
 
