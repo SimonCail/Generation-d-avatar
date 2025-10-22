@@ -346,7 +346,7 @@ def text_to_animation():
 
     print("😱 pipeline good")
 
-    prompt = choose_best_strategy(prompt, mode="animation", pipeline_animation=pipe_animate)
+    #choose_best_strategy(prompt, mode="animation", pipeline_animation=pipe_animate)
 
     print("😱 prompt after strategy", prompt)
 
