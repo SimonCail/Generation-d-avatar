@@ -2,7 +2,9 @@ import os
 from PIL import Image, ImageSequence
 from diffusers.utils import export_to_gif
 
-CHEMIN_FILIGRANE = "../static/filigrane_images/filigrane.png"
+from src.user_consts import PROJECT_PATH
+
+CHEMIN_FILIGRANE = os.path.join(PROJECT_PATH,"src/static/filigrane.png")
 
 def ajouter_filigrane_frame(image_generee):
     try:
@@ -32,8 +34,8 @@ def ajouter_filigrane_frame(image_generee):
         image_generee.paste(filigrane, (position_x, position_y), filigrane)
         return image_generee
 
-    except FileNotFoundError:
-        print("Erreur : Un des fichiers n'a pas été trouvé.")
+    except FileNotFoundError as e:
+        print(f"Erreur : Un des fichiers n'a pas été trouvé :{e}")
     except Exception as e:
         print(f"Une erreur s'est produite : {e}")
 
@@ -54,16 +56,15 @@ def ajouter_filigrane_gif(chemin_gif):
         # Appliquer la fonction d'ajout de filigrane (celle qu'on a codée)
         frame_avec_filigrane = ajouter_filigrane_frame(frame)
         frames_modifiees.append(frame_avec_filigrane)
-
     export_to_gif(frames_modifiees, chemin_gif)
 
-if __name__ == "__main__":
+#if __name__ == "__main__":
 
     #Ajouter filigrane à une image
     #chemin_img = "../static/outputs/image_1.png"
     #ajouter_filigrane_image(chemin_img)
 
     # Ajouter filigrane à un gif animé
-    chemin_gif = "../static/outputs/animatelcm.gif"
-    ajouter_filigrane_gif(chemin_gif)
+    #chemin_gif = "../static/outputs/animatelcm1.gif"
+    #ajouter_filigrane_gif(chemin_gif)
 

@@ -205,8 +205,8 @@ def load_pipeline():
 
     try:
         # Tente d'utiliser le GPU (cuda)
-        device = "cuda"
-        dtype = torch.float16
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        dtype = torch.float16 if torch.cuda.is_available() else torch.float32
 
         adapter = MotionAdapter.from_pretrained("wangfuyun/AnimateLCM", torch_dtype=dtype)
         pipe_animate = AnimateDiffPipeline.from_pretrained(
@@ -225,6 +225,7 @@ def load_pipeline():
         # Optimisations pour la mémoire (utilisent 'accelerate' - résout votre problème initial)
         pipe_animate.enable_vae_slicing()
         pipe_animate.enable_model_cpu_offload()
+        pipe_animate.to(device)
 
         # Met le modèle en cache
         pipeline_cache['pipe_animate'] = pipe_animate
@@ -343,7 +344,7 @@ def text_to_animation():
     pipe_animate = load_pipeline()
     if style != '':
         prompt = f"{prompt}, {consts.STYLES.get(style, '')}"
-    print(prompt)
+
     output = pipe_animate(
         prompt= prompt,
         negative_prompt="bad quality, worse quality, low resolution",

@@ -1,6 +1,5 @@
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
-import os
 
 
 def ajouter_metadonnee(chemin_image, parametres_texte):
@@ -20,11 +19,7 @@ def ajouter_metadonnee(chemin_image, parametres_texte):
         # 3. Ajouter la paire clé:valeur à l'objet metadata
         metadata.add_text(CLE_PARAMETRES, parametres_texte)
 
-        file_name = os.path.basename(chemin_image)
-        chemin_sortie = os.path.join("../static/metadata_images/",file_name)
-        os.makedirs(os.path.dirname(chemin_sortie), exist_ok=True)
-
-        img.save(chemin_sortie, "png", pnginfo=metadata)
+        img.save(chemin_image, "png", pnginfo=metadata)
 
     except Exception as e:
         print(f"Une erreur s'est produite : {e}")
