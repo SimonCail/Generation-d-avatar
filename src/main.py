@@ -5,7 +5,7 @@ import io
 import os
 import uuid
 import torch
-
+import numpy as np
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
 from diffusers.utils import export_to_gif
 
@@ -123,13 +123,15 @@ def inpainting():
         mask_data = data.get("mask_data", None)
         if mask_data:
             mask_bytes = base64.b64decode(mask_data)
-            mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
-            # inversion du masque
-            mask_image = Image.eval(mask_image, lambda x: 255 - x)
-
-        mask_prompt = data.get("mask_prompt", None)
-        if mask_prompt and not mask_image:
-            mask_image = generate_mask_from_prompt(mask_prompt, init_image.size)
+            mask_pil_rgb = Image.open(io.BytesIO(mask_bytes)).convert("RGB")
+            mask_array = np.array(mask_pil_rgb)
+            red_channel = mask_array[:, :, 0]
+            green_channel = mask_array[:, :, 1]
+            blue_channel = mask_array[:, :, 2]
+            is_red_mask = (red_channel > 200) & (green_channel < 50) & (blue_channel < 50)
+            final_mask_array = np.zeros(red_channel.shape, dtype=np.uint8)
+            final_mask_array[is_red_mask] = 255
+            mask_image = Image.fromarray(final_mask_array, mode="L")
 
         if mask_image is None:
             return jsonify({"error": "Mask could not be created or found."}), 400
@@ -168,12 +170,7 @@ def inpainting():
         return jsonify({"error": str(e)}), 500
 
 
-def generate_mask_from_prompt(mask_prompt, image_size):
-    mask = Image.new("L", image_size, color="black")
-    draw = ImageDraw.Draw(mask)
-    w, h = image_size
-    draw.rectangle((w//4, h//4, 3*w//4, 3*h//4), fill="white")
-    return mask
+
 
 @app.route('/generate/image_to_image', methods=['POST'])
 def handle_image_to_image():
