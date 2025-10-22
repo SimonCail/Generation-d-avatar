@@ -17,7 +17,7 @@ GLOBAL_DEVICE = torch.device("cpu")
 GLOBAL_TXT_MODEL = LCMTextToImage()
 GLOBAL_TXT_MODEL.init()
 
-print("[INIT] ✅ Modèle et pipeline prêts.")
+print("Modèle et pipeline prêts.")
 
 
 # --- Utils ---
@@ -48,9 +48,9 @@ def test_lora(prompt, lora_path, enhance_func, seed=42):
         enhanced_prompt = clip_safe_text(enhance_func(prompt), GLOBAL_TOKENIZER)
         if trigger_word and trigger_word not in enhanced_prompt:
             enhanced_prompt = f"{trigger_word}, {enhanced_prompt}"
-            print(f"⚡ Mot-clé LoRA conservé : {trigger_word}")
+            print(f" Mot-clé LoRA conservé : {trigger_word}")
 
-        print(f"🎨 Test LoRA avec prompt amélioré : {enhanced_prompt}")
+        print(f" Test LoRA avec prompt amélioré : {enhanced_prompt}")
         print(f"Torch datatype : {torch.float32}")
 
         lora_config = LCMLora(
@@ -185,7 +185,7 @@ def test_txt2animation(prompt, enhance_func, pipeline_animation ,seed=42) -> flo
                 try:
                     # Essaye d’obtenir le device d’un paramètre du module
                     param_device = next(module.parameters()).device
-                    print(f" - {name:<15}: ✅ {param_device}")
+                    print(f" - {name:<15}:  {param_device}")
                 except StopIteration:
                     print(f" - {name:<15}: ⚠️ no parameters (ok pour schedulers)")
                 except Exception as e:
@@ -211,7 +211,7 @@ def test_txt2animation(prompt, enhance_func, pipeline_animation ,seed=42) -> flo
         except Exception as e:
             print(f"Erreur lors du debug device: {e}")
 
-        print("✅ Vérification des devices terminée.\n")
+        print("Vérification des devices terminée.\n")
 
         output = pipe(
             prompt=enhanced_prompt,
@@ -407,12 +407,12 @@ def choose_best_strategy(prompt, mode="txt2img", interpolation_type="double_prom
     print(f"Scores → IA: {score_ai:.2f} | Mots-clés: {score_kw:.2f}")
 
     if abs(score_ai - score_kw) < 0.05:
-        print("⚖️ Scores équivalents, préférence IA par défaut.")
+        print(" Scores équivalents, préférence IA par défaut.")
         return clip_safe_text(enhance_prompt(prompt), GLOBAL_TOKENIZER)
 
     if score_ai > score_kw:
-        print("✅ Choix final : stratégie IA")
+        print(" Choix final : stratégie IA")
         return clip_safe_text(enhance_prompt(prompt), GLOBAL_TOKENIZER)
     else:
-        print("✅ Choix final : stratégie mots-clés")
+        print(" Choix final : stratégie mots-clés")
         return clip_safe_text(enhance_prompt_keywords(prompt), GLOBAL_TOKENIZER)

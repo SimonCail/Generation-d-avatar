@@ -1,24 +1,37 @@
 from transformers import AutoTokenizer, AutoModelForCausalLM
 import torch
-from functools import lru_cache
 import re
+from src.components.dream_scene_function.utils.prompt_model_loader import get_promptist_model
+from src.components.dream_scene_function.utils.cache_prompt import (
+    load_prompt_from_cache, save_prompt_to_cache, memory_cache_lookup
+)
+
 
 # Modèle choisi
 PROMPTIST_MODEL = "microsoft/Phi-3-mini-4k-instruct"
 
-# Init rapide
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-tokenizer = AutoTokenizer.from_pretrained(PROMPTIST_MODEL)
-model = AutoModelForCausalLM.from_pretrained(PROMPTIST_MODEL, torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32)
-model.to(device)
-model.eval()
-
 @torch.inference_mode()
-@lru_cache(maxsize=200)
 def enhance_prompt(prompt: str) -> str:
     """
-    Améliore un prompt textuel pour la génération d'images (Stable Diffusion / LCM).
+    Améliore un prompt textuel (avec cache mémoire + disque).
     """
+    tokenizer, model, device = get_promptist_model()
+
+    # Vérifie cache mémoire
+    cached = memory_cache_lookup(prompt)
+    if cached:
+        print(f" Prompt trouvé dans le cache mémoire.")
+        return cached
+
+    # Vérifie cache disque
+    cached_disk = load_prompt_from_cache(prompt)
+    if cached_disk:
+        print(f" Prompt trouvé dans le cache disque.")
+        memory_cache_lookup.cache_clear()
+        memory_cache_lookup(prompt)
+        return cached_disk
+
+    # Sinon on génère le prompt amélioré
     system_prompt = (
         "You are an expert in prompt engineering for text-to-image generation. "
         "Rewrite the user's prompt to make it visually rich, cinematic, detailed, "
@@ -38,11 +51,9 @@ def enhance_prompt(prompt: str) -> str:
     )
 
     text = tokenizer.decode(outputs[0], skip_special_tokens=True)
-
     text = re.sub(r"You are.*?(?=\n|$)", "", text, flags=re.IGNORECASE | re.DOTALL)
     text = re.sub(r"Rewrite.*?(?=\n|$)", "", text, flags=re.IGNORECASE | re.DOTALL)
     text = re.sub(r"User prompt:.*?(?=\n|$)", "", text, flags=re.IGNORECASE | re.DOTALL)
-
     text = text.strip()
     text = re.sub(r"\n+", " ", text)
 
@@ -52,11 +63,16 @@ def enhance_prompt(prompt: str) -> str:
 
     if "Output only the improved prompt" in text:
         text = text.split("Output only the improved prompt")[-1].strip()
-
     if len(text) < 10:
         text = prompt
 
+    # Sauvegarde dans le cache
+    save_prompt_to_cache(prompt, text)
+    memory_cache_lookup.cache_clear()
+    memory_cache_lookup(prompt)
+
     return text
+
 
 def enhance_prompt_keywords(prompt: str) -> str:
     """
