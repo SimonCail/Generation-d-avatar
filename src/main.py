@@ -208,11 +208,17 @@ def load_pipeline():
         device = "cuda" if torch.cuda.is_available() else "cpu"
         dtype = torch.float16 if torch.cuda.is_available() else torch.float32
 
-        adapter = MotionAdapter.from_pretrained("wangfuyun/AnimateLCM", torch_dtype=dtype)
+        cuda_available = torch.cuda.is_available()
+        device_map = "auto" if cuda_available else "cpu"
+        low_cpu_mem = not cuda_available
+
+        adapter = MotionAdapter.from_pretrained("wangfuyun/AnimateLCM", torch_dtype=dtype, device_map=device_map)
         pipe_animate = AnimateDiffPipeline.from_pretrained(
             "emilianJR/epiCRealism",
             motion_adapter=adapter,
-            torch_dtype=dtype
+            torch_dtype=dtype,
+            device_map = device_map,
+            low_cpu_mem_usage = low_cpu_mem
         )
         pipe_animate.scheduler = LCMScheduler.from_config(pipe_animate.scheduler.config, beta_schedule="linear")
 
@@ -223,9 +229,15 @@ def load_pipeline():
         pipe_animate.set_adapters(["lcm-lora"], [0.8])
 
         # Optimisations pour la mémoire (utilisent 'accelerate' - résout votre problème initial)
-        pipe_animate.enable_vae_slicing()
-        pipe_animate.enable_model_cpu_offload()
-        pipe_animate.to(device)
+        if cuda_available:
+            pipe_animate.enable_vae_slicing()
+            pipe_animate.enable_model_cpu_offload()
+            pipe_animate.to(device)
+            print(f"Pipeline AnimateDiff chargé sur GPU ({device}).")
+        else:
+            # sur CPU, conserver float32 et éviter les mécanismes d'offload qui requièrent CUDA
+            pipe_animate.to(device)
+            print("Pipeline AnimateDiff chargé en mode CPU (CUDA non disponible).")
 
         # Met le modèle en cache
         pipeline_cache['pipe_animate'] = pipe_animate
@@ -351,7 +363,7 @@ def text_to_animation():
         num_frames=16,
         guidance_scale=2.0,
         num_inference_steps=6,
-        generator=torch.Generator("cuda").manual_seed(0), # cuda ou cpu
+        generator=torch.Generator("cpu").manual_seed(0), # cuda ou cpu
     )
     frames = output.frames[0]
 
