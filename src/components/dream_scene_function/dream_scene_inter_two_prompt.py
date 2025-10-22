@@ -6,8 +6,6 @@ from src.components.create_video_from_images import create_video_from_list_of_im
 from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
 
 import os
-from src.components.dream_scene_function.utils.cache import make_cache_key, load_from_disk_cache, save_to_disk_cache
-from src.components.dream_scene_function.utils.save_metadata import save_generation_metadata
 
 
 # --- Spherical interpolation ---
@@ -63,23 +61,6 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
     height, width = 512, 512
     seed = 42
 
-    params = {
-        "task": "interpolation",
-        "type": "double_prompt",
-        "guidance_scale": guidance_scale,
-        "num_inference_steps": num_inference_steps,
-        "num_interpolation_steps": num_interpolation_steps,
-        "seed": seed,
-        "height": height,
-        "width": width,
-    }
-    key = make_cache_key(base_prompt_origin + base_prompt, params)
-    cache_path = os.path.join("static/cache", f"{key}.mp4")
-
-    if os.path.exists(cache_path):
-        print(f"🎬 Vidéo trouvée dans le cache : {cache_path}")
-        return cache_path
-
     # === Encodage des prompts ===
     prompts_tokens = pipeline.tokenizer(
         prompts,
@@ -133,27 +114,4 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
 
     # === Création de la vidéo ===
     create_video_from_list_of_images(list_of_images, duration, out_fpath)
-
-    from src.components.dream_scene_function.utils.cache_index import register_cache_entry
-
-    if os.path.exists(out_fpath):
-        # Sauvegarde miniature (facultatif mais utile)
-        save_to_disk_cache(key, list_of_images[0])
-
-        # Sauvegarde métadonnées dans cache_index.json
-        metadata = {
-            "prompt": f"{base_prompt_origin} → {base_prompt}",
-            "task": "interpolation",
-            "type": "double_prompt",
-            "seed": seed,
-            "num_inference_steps": num_inference_steps,
-            "guidance_scale": guidance_scale,
-            "num_interpolation_steps": num_interpolation_steps,
-            "height": height,
-            "width": width,
-            "image_path": out_fpath,
-        }
-
-        register_cache_entry(key, metadata)
-        print(f" Cache indexé dans cache_index.json : {key[:12]}")
     print(f"Vidéo enregistrée : {out_fpath}")

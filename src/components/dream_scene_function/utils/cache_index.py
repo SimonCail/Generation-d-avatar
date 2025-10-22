@@ -1,25 +1,100 @@
 import os
 import json
-from datetime import datetime
+import hashlib
+import base64
+from functools import lru_cache
+from threading import Lock
 
-CACHE_INDEX_FILE = "static/cache/cache_index.json"
-os.makedirs(os.path.dirname(CACHE_INDEX_FILE), exist_ok=True)
+# === Paramètres globaux ===
+CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "static", "cache")
+os.makedirs(CACHE_DIR, exist_ok=True)
+CACHE_FILE = os.path.join(CACHE_DIR, "cache_index.json")
+_CACHE_LOCK = Lock()
+DEBUG_CACHE = True
 
-# Chargement initial
-if os.path.exists(CACHE_INDEX_FILE):
-    with open(CACHE_INDEX_FILE, "r", encoding="utf-8") as f:
-        CACHE_INDEX = json.load(f)
-else:
-    CACHE_INDEX = {}
+# === Fonctions utilitaires ===
+def _make_cache_key(**kwargs) -> str:
+    clean_kwargs = {}
+    for k, v in kwargs.items():
+        if v is None:
+            continue
+        if isinstance(v, float):
+            v = round(v, 4)
+        elif isinstance(v, str):
+            v = v.strip()
+        clean_kwargs[k] = v
 
-def register_cache_entry(key: str, metadata: dict):
-    """Ajoute une entrée dans le fichier d’index."""
-    metadata["timestamp"] = datetime.now().isoformat()
-    CACHE_INDEX[key] = metadata
-    with open(CACHE_INDEX_FILE, "w", encoding="utf-8") as f:
-        json.dump(CACHE_INDEX, f, indent=2, ensure_ascii=False)
-    print(f" Cache indexé : {key[:12]} ({metadata.get('task', '')})")
+    raw = json.dumps(clean_kwargs, sort_keys=True)
+    key = hashlib.sha256(raw.encode()).hexdigest()
+    if DEBUG_CACHE:
+        print(f"[CACHE KEY GEN] {key} | params: {clean_kwargs}")
+    return key
 
-def get_cached_entry(key: str):
-    """Récupère les métadonnées d’une clé."""
-    return CACHE_INDEX.get(key)
+
+
+def _load_global_cache() -> dict:
+    """
+    Charge le cache global depuis le disque (ou crée un nouveau dict).
+    """
+    if not os.path.exists(CACHE_FILE):
+        return {}
+    try:
+        with open(CACHE_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def _save_global_cache(data: dict):
+    """
+    Sauvegarde le cache global sur disque.
+    """
+    with _CACHE_LOCK:
+        with open(CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+
+
+# === Interface publique ===
+def save_image_to_cache(image_base64: str, **kwargs):
+    """
+    Sauvegarde une image encodée en base64 dans le cache global.
+
+    Args:
+        image_base64:
+        **kwargs:
+
+    Returns:
+        La clé de cache générée
+    """
+    cache = _load_global_cache()
+    key = _make_cache_key(**kwargs)
+    if DEBUG_CACHE:
+        print(f"[CACHE SAVE] key={key}")
+    cache[key] = {
+        "params": kwargs,
+        "image_base64": image_base64
+    }
+    _save_global_cache(cache)
+    return key
+
+
+
+def load_image_from_cache(**kwargs):
+    cache = _load_global_cache()
+    key = _make_cache_key(**kwargs)
+    if DEBUG_CACHE:
+        print(f"[CACHE LOAD] key={key}")
+    item = cache.get(key)
+    if item:
+        print(f"[CACHE HIT ✅] {key}")
+    else:
+        print(f"[CACHE MISS ❌] {key}")
+    return item["image_base64"] if item else None
+
+
+@lru_cache(maxsize=128)
+def get_cached_image(**kwargs):
+    """
+    Combine cache mémoire (rapide) + cache global disque.
+    """
+    return load_image_from_cache(**kwargs)

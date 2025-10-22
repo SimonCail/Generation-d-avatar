@@ -6,8 +6,8 @@ import io
 import uuid
 from PIL import Image
 
-from lib.fastsdcpu.pipelines.lcm import get_image_to_image_pipeline, get_lcm_model_pipeline
 from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
+from src.components.dream_scene_function.utils import get_cached_img2img_pipeline
 
 TARGET_SIZE = (512, 512)
 
@@ -16,7 +16,7 @@ def dream_scene_img_two_image(prompt, style_key, image_base64):
     Génère une image en utilisant un pipeline img2img, à partir d'un prompt,
     d'un style et d'une image d'entrée en base64.
     """
-    pipeline_img2img = get_image_to_image_pipeline(get_lcm_model_pipeline())
+    pipeline_img2img = get_cached_img2img_pipeline()
     try:
         image_bytes = base64.b64decode(image_base64)
         buffer = io.BytesIO(image_bytes)

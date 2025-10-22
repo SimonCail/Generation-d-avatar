@@ -3,38 +3,22 @@ from functools import lru_cache
 import torch
 import re
 import os, json, hashlib
-from src.components.dream_scene_function.utils.prompt_model_loader import get_promptist_model
-from src.components.dream_scene_function.utils.cache_prompt import (
-    load_prompt_from_cache, save_prompt_to_cache, memory_cache_lookup
-)
 
+from src.components.dream_scene_function.utils.pipeline_cache import get_cached_promptist_model
 
 # Modèle choisi
 PROMPTIST_MODEL = "microsoft/Phi-3-mini-4k-instruct"
 
 @torch.inference_mode()
-@lru_cache(maxsize=200)
+@lru_cache(maxsize=500)
 def enhance_prompt(prompt: str) -> str:
     """
     Améliore un prompt textuel (avec cache mémoire + disque).
     """
-    tokenizer, model, device = get_promptist_model()
+    tokenizer, model, device = get_cached_promptist_model()
 
-    # Vérifie cache mémoire
-    cached = memory_cache_lookup(prompt)
-    if cached:
-        print(f" Prompt trouvé dans le cache mémoire.")
-        return cached
 
-    # Vérifie cache disque
-    cached_disk = load_prompt_from_cache(prompt)
-    if cached_disk:
-        print(f" Prompt trouvé dans le cache disque.")
-        memory_cache_lookup.cache_clear()
-        memory_cache_lookup(prompt)
-        return cached_disk
-
-    # Sinon on génère le prompt amélioré
+    # Sinon, on génère le prompt amélioré
     system_prompt = (
         "You are an expert in prompt engineering for text-to-image generation. "
         "Rewrite the user's prompt to make it visually rich, cinematic, detailed, "
@@ -68,11 +52,6 @@ def enhance_prompt(prompt: str) -> str:
         text = text.split("Output only the improved prompt")[-1].strip()
     if len(text) < 10:
         text = prompt
-
-    # Sauvegarde dans le cache
-    save_prompt_to_cache(prompt, text)
-    memory_cache_lookup.cache_clear()
-    memory_cache_lookup(prompt)
 
     return text
 
