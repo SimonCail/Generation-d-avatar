@@ -6,6 +6,8 @@ from PIL import Image
 import io
 import base64
 
+from src.components.dream_scene_function.utils.cache_index import register_cache_entry
+
 # === Répertoires ===
 CACHE_DIR = "static/cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
@@ -34,11 +36,14 @@ def load_from_disk_cache(key):
     return None
 
 
-def save_to_disk_cache(key, image):
-    """Sauvegarde une image dans le cache disque."""
+def save_to_disk_cache(key, image, metadata=None):
+    """Sauvegarde une image + ses métadonnées dans le cache."""
     path = get_cache_path(key)
     image.save(path)
     print(f" Image mise en cache : {path}")
+
+    if metadata:
+        register_cache_entry(key, {"image_path": path, **metadata})
 
 
 @lru_cache(maxsize=50)

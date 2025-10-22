@@ -1,0 +1,35 @@
+{
+  "9c478dd1cc37671331a11f8aa9dbb996e97a6c38232df309f938257fbaa59bb6": {
+    "image_path": "static/cache\\9c478dd1cc37671331a11f8aa9dbb996e97a6c38232df309f938257fbaa59bb6.png",
+    "prompt": "a cheese in a plate, cinematic lighting, ultra realistic, high detail, photographic composition, depth of field, soft shadows, 8 k render, ",
+    "guidance_scale": 1.0,
+    "num_inference_steps": 4,
+    "seed": 42,
+    "style": "",
+    "task": "txt2img",
+    "timestamp": "2025-10-22T13:46:56.821877"
+  },
+  "149f53a981e0feaebfc60715d45fa105472c81c83cbe25ecba399b14d2f05ae1": {
+    "image_path": "static/cache\\149f53a981e0feaebfc60715d45fa105472c81c83cbe25ecba399b14d2f05ae1.png",
+    "prompt": "a delicate slice of sharp cheddar, elegantly resting atop a fine bone china plate, is positioned under a soft, diffused overhead light., ",
+    "guidance_scale": 1.0,
+    "num_inference_steps": 4,
+    "seed": 42,
+    "style": "",
+    "task": "txt2img",
+    "timestamp": "2025-10-22T14:38:22.565474"
+  },
+  "da83e9a3b7f2d5b98b0bcd933c9c4eaa91872f72d3f785a9dc34fd1a125fbd91": {
+    "prompt": "an oil painting of a man sitting on a bench → a majestic oil painting captures a distinguished gentleman...",
+    "task": "interpolation",
+    "type": "double_prompt",
+    "seed": 42,
+    "num_inference_steps": 4,
+    "guidance_scale": 1.0,
+    "num_interpolation_steps": 24,
+    "height": 512,
+    "width": 512,
+    "image_path": "static/outputs/video_two_prompt_an_oil_painting_of_a_man_sitting_on_a_bench.mp4",
+    "timestamp": "2025-10-22T14:34:07.315290"
+  }
+}
