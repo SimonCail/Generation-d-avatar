@@ -269,8 +269,6 @@ def generate_text_to_image_lora():
             style_prompt = consts.STYLES[style_key]
             final_prompt = f"{prompt}, {style_prompt}"
 
-
-
         print(f"--- Requête LoRA reçue ---")
         print(f"Prompt final: {final_prompt}")
 
@@ -293,17 +291,16 @@ def generate_text_to_image_lora():
             lcm_lora_id=lora_temp_path
         )
 
-        settings = LCMDiffusionSetting(
-            prompt=final_prompt,
-            negative_prompt="bad quality, worst quality, blurry",
-            use_lcm_lora=True,
-            lcm_lora=lora_config,
-            inference_steps=1,
-            image_width=512,
-            image_height=512,
-            guidance_scale=0.5,
-            diffusion_task=DiffusionTask.text_to_image.value,
-        )
+        settings = LCMDiffusionSetting()
+        settings.prompt = final_prompt
+        settings.negative_prompt = "bad quality, worst quality, blurry"
+        settings.inference_steps = 4
+        settings.use_lcm_lora = True
+        settings.lora.enabled = True
+        settings.lora.weight = 1.0
+        settings.lora.path = os.path.join(consts.IN_FOLDER, 'LoRA', 'style',
+                                          '3DRedmond15V-LiberteRedmond-3DRenderStyle-3DRenderAF.safetensors')
+        settings.diffusion_task = DiffusionTask.text_to_image.value
 
         print("Configuration du pipeline LoRA...")
         model.init(lcm_diffusion_setting=settings)
@@ -311,7 +308,7 @@ def generate_text_to_image_lora():
         # 5c. Générer l'image
         print("Génération de l'image LoRA...")
         images = model.generate(lcm_diffusion_setting=settings)
-        generated_image = images[0]  # Récupère la première image (type PIL.Image)
+        generated_image = images[0]
         print("Image générée !")
 
         # 5d. Convertir l'image (format PIL) en chaîne base64
