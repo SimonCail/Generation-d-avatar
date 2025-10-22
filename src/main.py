@@ -9,6 +9,8 @@ import torch
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
 from diffusers.utils import export_to_gif
 
+from src.components.add_metadata import ajouter_metadonnee
+from src.components.add_watermark import ajouter_filigrane_gif
 from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
 
 import src.user_consts as consts
@@ -203,8 +205,8 @@ def load_pipeline():
 
     try:
         # Tente d'utiliser le GPU (cuda)
-        device = "cuda"
-        dtype = torch.float16
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        dtype = torch.float16 if torch.cuda.is_available() else torch.float32
 
         adapter = MotionAdapter.from_pretrained("wangfuyun/AnimateLCM", torch_dtype=dtype)
         pipe_animate = AnimateDiffPipeline.from_pretrained(
@@ -223,6 +225,7 @@ def load_pipeline():
         # Optimisations pour la mémoire (utilisent 'accelerate' - résout votre problème initial)
         pipe_animate.enable_vae_slicing()
         pipe_animate.enable_model_cpu_offload()
+        pipe_animate.to(device)
 
         # Met le modèle en cache
         pipeline_cache['pipe_animate'] = pipe_animate
@@ -341,7 +344,7 @@ def text_to_animation():
     pipe_animate = load_pipeline()
     if style != '':
         prompt = f"{prompt}, {consts.STYLES.get(style, '')}"
-    print(prompt)
+
     output = pipe_animate(
         prompt= prompt,
         negative_prompt="bad quality, worse quality, low resolution",
@@ -357,7 +360,12 @@ def text_to_animation():
     file_name = f"animatelcm_{safe_prompt}.gif"
     out_path = os.path.join(OUTPUT_DIR, file_name)
     export_to_gif(frames, out_path)
-
+    ajouter_filigrane_gif(out_path)
+    metadonnees = (f"Prompt : {prompt}, "
+                   f"Negative prompt: bad quality, worse quality, low resolution, "
+                   f"Steps: 6, Frames: 16, Sampler: LCMScheduler, CFG scale: 2.0, "
+                   f"Seed: 0, Size: 512x512, Model: emilianJR/epiCRealism with wangfuyun/AnimateLCM")
+    ajouter_metadonnee(out_path, metadonnees)
     generated_video_url = f"http://127.0.0.1:5005/{out_path}"
 
     # 7. Retour de l'animation encodée en JSON
