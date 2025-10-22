@@ -1,6 +1,8 @@
-from transformers import AutoTokenizer, AutoModelForCausalLM
+from functools import lru_cache
+
 import torch
 import re
+import os, json, hashlib
 from src.components.dream_scene_function.utils.prompt_model_loader import get_promptist_model
 from src.components.dream_scene_function.utils.cache_prompt import (
     load_prompt_from_cache, save_prompt_to_cache, memory_cache_lookup
@@ -11,6 +13,7 @@ from src.components.dream_scene_function.utils.cache_prompt import (
 PROMPTIST_MODEL = "microsoft/Phi-3-mini-4k-instruct"
 
 @torch.inference_mode()
+@lru_cache(maxsize=200)
 def enhance_prompt(prompt: str) -> str:
     """
     Améliore un prompt textuel (avec cache mémoire + disque).
@@ -44,9 +47,9 @@ def enhance_prompt(prompt: str) -> str:
 
     outputs = model.generate(
         **inputs,
-        max_new_tokens=60,
-        temperature=0.8,
-        top_p=0.9,
+        max_new_tokens=40,
+        temperature=0.6,
+        top_p=0.8,
         do_sample=True
     )
 

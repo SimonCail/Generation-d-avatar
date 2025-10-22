@@ -31,5 +31,35 @@
     "width": 512,
     "image_path": "static/outputs/video_two_prompt_an_oil_painting_of_a_man_sitting_on_a_bench.mp4",
     "timestamp": "2025-10-22T14:34:07.315290"
+  },
+  "1cbda32286e46e718e0675b169451385ee422c55b4762e87c4ff2706fa5848fe": {
+    "image_path": "static/cache\\1cbda32286e46e718e0675b169451385ee422c55b4762e87c4ff2706fa5848fe.png",
+    "prompt": "a perfectly golden - brown, artisanal wheel of brie cheese, elegantly resting on a hand - crafted, aged oak cheese board, with a delicate g, ",
+    "guidance_scale": 1.0,
+    "num_inference_steps": 4,
+    "seed": 42,
+    "style": "",
+    "task": "txt2img",
+    "timestamp": "2025-10-22T15:29:40.755398"
+  },
+  "31f97df83840b962825e280f8e99f3c5ef93229b2b60d6c2710a718ab9ab1abe": {
+    "image_path": "static/cache\\31f97df83840b962825e280f8e99f3c5ef93229b2b60d6c2710a718ab9ab1abe.png",
+    "prompt": "a golden - hued wheel of brie cheese rests elegantly atop a pristine, white ceramic plate, its creamy surface glistening under the soft glow, ",
+    "guidance_scale": 1.0,
+    "num_inference_steps": 4,
+    "seed": 42,
+    "style": "",
+    "task": "txt2img",
+    "timestamp": "2025-10-22T15:34:42.122232"
+  },
+  "212dcd047facd9711fa7477595f095f59a19429f39b38f1ae746f59d7344b678": {
+    "image_path": "static/cache\\212dcd047facd9711fa7477595f095f59a19429f39b38f1ae746f59d7344b678.png",
+    "prompt": "aaa cheeseee in a platessss, cinematic lighting, ultra realistic, high detail, photographic composition, depth of field, soft shadows, 8 k render, ",
+    "guidance_scale": 1.0,
+    "num_inference_steps": 4,
+    "seed": 42,
+    "style": "",
+    "task": "txt2img",
+    "timestamp": "2025-10-22T15:37:51.732223"
   }
 }

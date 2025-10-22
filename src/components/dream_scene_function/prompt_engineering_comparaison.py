@@ -375,34 +375,38 @@ def choose_best_strategy(prompt, mode="txt2img", interpolation_type="double_prom
     seed_ai = 42
     seed_kw = 43
 
+    enhanced_ai = enhance_prompt(prompt)
+    enhanced_kw = enhance_prompt_keywords(prompt)
+
+    # Utilisation de lamba pour passer la fonction d'amélioration
     if mode == "txt2img":
-        score_ai = test_txt2img(prompt, enhance_prompt)
-        score_kw = test_txt2img(prompt, enhance_prompt_keywords)
+        score_ai = test_txt2img(enhanced_ai, lambda x: x)
+        score_kw = test_txt2img(enhanced_kw, lambda x: x)
 
     elif mode == "interpolation":
-        score_ai = test_interpolation(prompt, enhance_prompt, interpolation_type, seed_ai)
-        score_kw = test_interpolation(prompt, enhance_prompt_keywords, interpolation_type, seed_kw)
+        score_ai = test_interpolation(enhanced_ai, lambda x: x, interpolation_type, seed_ai)
+        score_kw = test_interpolation(enhanced_kw, lambda x: x, interpolation_type, seed_kw)
 
     elif mode == "img2img" and input_image is not None:
-        score_ai = test_img2img(prompt, input_image, enhance_prompt, seed_ai)
-        score_kw = test_img2img(prompt, input_image, enhance_prompt_keywords, seed_kw)
+        score_ai = test_img2img(enhanced_ai, input_image, lambda x: x, seed_ai)
+        score_kw = test_img2img(enhanced_kw, input_image, lambda x: x, seed_kw)
 
     elif mode == "animation":
-        score_ai = test_txt2animation(prompt, enhance_prompt, pipeline_animation,seed_ai)
-        score_kw = test_txt2animation(prompt, enhance_prompt_keywords, pipeline_animation, seed_kw)
+        score_ai = test_txt2animation(enhanced_ai, lambda x: x, seed_ai)
+        score_kw = test_txt2animation(enhanced_kw, lambda x: x, seed_kw)
 
-    elif mode == "inpainting" and input_image is not None:
-        score_ai = test_inpainting(prompt, input_image, mask_image, enhance_prompt)
-        score_kw = test_inpainting(prompt, input_image, mask_image, enhance_prompt_keywords)
+    elif mode == "inpainting" and input_image is not None and mask_image is not None:
+        score_ai = test_inpainting(enhanced_ai, input_image, mask_image, lambda x: x)
+        score_kw = test_inpainting(enhanced_kw, input_image, mask_image, lambda x: x)
 
     elif mode == "lora" and "lora_path" in kwargs:
         lora_path = kwargs.get("lora_path")
-        score_ai = test_lora(prompt, lora_path, enhance_prompt)
-        score_kw = test_lora(prompt, lora_path, enhance_prompt_keywords)
+        score_ai = test_lora(enhanced_ai, lora_path, lambda x: x)
+        score_kw = test_lora(enhanced_kw, lora_path, lambda x: x)
 
     else:
-        score_ai = test_txt2img(prompt, enhance_prompt)
-        score_kw = test_txt2img(prompt, enhance_prompt_keywords)
+        score_ai = test_txt2img(enhanced_ai, lambda x: x)
+        score_kw = test_txt2img(enhanced_kw, lambda x: x)
 
     print(f"Scores → IA: {score_ai:.2f} | Mots-clés: {score_kw:.2f}")
 
