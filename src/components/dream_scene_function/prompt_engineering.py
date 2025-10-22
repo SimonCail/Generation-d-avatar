@@ -31,9 +31,9 @@ def enhance_prompt(prompt: str) -> str:
 
     outputs = model.generate(
         **inputs,
-        max_new_tokens=40,
-        temperature=0.6,
-        top_p=0.8,
+        max_new_tokens=65,
+        temperature=0.8,
+        top_p=0.9,
         do_sample=True
     )
 

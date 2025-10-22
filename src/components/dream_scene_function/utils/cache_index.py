@@ -30,8 +30,6 @@ def _make_cache_key(**kwargs) -> str:
         print(f"[CACHE KEY GEN] {key} | params: {clean_kwargs}")
     return key
 
-
-
 def _load_global_cache() -> dict:
     """
     Charge le cache global depuis le disque (ou crée un nouveau dict).
@@ -77,8 +75,6 @@ def save_image_to_cache(image_base64: str, **kwargs):
     _save_global_cache(cache)
     return key
 
-
-
 def load_image_from_cache(**kwargs):
     cache = _load_global_cache()
     key = _make_cache_key(**kwargs)
@@ -91,6 +87,51 @@ def load_image_from_cache(**kwargs):
         print(f"No cache {key}")
     return item["image_base64"] if item else None
 
+
+# === Gestion du cache pour les vidéos ===
+def save_video_to_cache(video_path: str, **kwargs):
+    """
+    Sauvegarde le chemin complet d'une vidéo dans le cache global.
+    """
+    cache = _load_global_cache()
+    key = _make_cache_key(**kwargs)
+    if DEBUG_CACHE:
+        print(f"[CACHE SAVE VIDEO] key={key} | path={video_path}")
+
+    norm_path = video_path.replace("\\", "/")
+
+    cache[key] = {
+        "params": kwargs,
+        "video_path": norm_path
+    }
+    _save_global_cache(cache)
+    return key
+
+
+
+def get_cached_video(**kwargs):
+    """
+    Récupère une vidéo mise en cache si elle existe.
+    """
+    cache = _load_global_cache()
+    key = _make_cache_key(**kwargs)
+    if DEBUG_CACHE:
+        print(f"[CACHE LOAD VIDEO] key={key}")
+
+    item = cache.get(key)
+    if not item:
+        print(f"[CACHE MISS VIDEO] {key}")
+        return None
+
+    video_path = item.get("video_path", "").replace("\\", "/")
+
+    # Vérifie s’il existe réellement
+    if os.path.exists(video_path):
+        print(f"[CACHE TROUVE VIDEO] {key} → {video_path}")
+        return video_path
+    else:
+        print(f"[CACHE MANQUE VIDEO] {key} → fichier manquant ({video_path})")
+        return None
 
 @lru_cache(maxsize=128)
 def get_cached_image(**kwargs):

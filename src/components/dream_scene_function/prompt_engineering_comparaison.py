@@ -29,7 +29,7 @@ def clip_safe_text(prompt: str, tokenizer, max_tokens: int = 77) -> str:
     safe = tokenizer.batch_decode(enc["input_ids"], skip_special_tokens=True)[0]
     return safe.strip()
 
-def test_lora(prompt, lora_path, enhance_func, seed=42):
+def test_lora(prompt, lora_path, seed=42):
     """
     Évalue un prompt pour une tâche text-to-image avec un LoRA personnalisé.
     - Conserve les trigger tokens du LoRA (ex: sks_dog)
@@ -45,7 +45,7 @@ def test_lora(prompt, lora_path, enhance_func, seed=42):
         trigger_match = re.search(r"\b[a-zA-Z0-9_]*sks[a-zA-Z0-9_]*\b", prompt)
         trigger_word = trigger_match.group(0) if trigger_match else None
 
-        enhanced_prompt = clip_safe_text(enhance_func(prompt), GLOBAL_TOKENIZER)
+        enhanced_prompt = clip_safe_text(prompt, GLOBAL_TOKENIZER)
         if trigger_word and trigger_word not in enhanced_prompt:
             enhanced_prompt = f"{trigger_word}, {enhanced_prompt}"
             print(f" Mot-clé LoRA conservé : {trigger_word}")
@@ -89,7 +89,7 @@ def test_lora(prompt, lora_path, enhance_func, seed=42):
 
 
 
-def test_inpainting(prompt, input_image, mask_image, enhance_func, seed=42):
+def test_inpainting(prompt, input_image, mask_image,  seed=42):
     """
     Évalue un prompt pour une tâche d’inpainting.
     - Applique l'enhancement du prompt (IA ou mots-clés)
@@ -100,7 +100,7 @@ def test_inpainting(prompt, input_image, mask_image, enhance_func, seed=42):
     from diffusers import StableDiffusionInpaintPipeline
     import torch
 
-    enhanced_prompt = clip_safe_text(enhance_func(prompt), GLOBAL_TOKENIZER)
+    enhanced_prompt = clip_safe_text(prompt, GLOBAL_TOKENIZER)
     print(f"Test inpainting avec prompt amélioré : {enhanced_prompt}")
 
     negative_prompt = "bad anatomy, deformed, ugly, disfigured, blurry, low quality, artifacts"
@@ -142,7 +142,7 @@ def image_quality_score(image):
     sharpness = ImageStat.Stat(gray.filter(ImageFilter.FIND_EDGES)).mean[0]
     return contrast + sharpness
 
-def test_txt2animation(prompt, enhance_func, pipeline_animation ,seed=42) -> float:
+def test_txt2animation(prompt, pipeline_animation ,seed=42) -> float:
     """
     Évalue un prompt pour une animation (test simplifié).
     On mesure la cohérence et la qualité sur quelques frames.
@@ -152,7 +152,7 @@ def test_txt2animation(prompt, enhance_func, pipeline_animation ,seed=42) -> flo
     pipe = pipeline_animation
 
 
-    enhanced_prompt = clip_safe_text(enhance_func(prompt), GLOBAL_TOKENIZER)
+    enhanced_prompt = clip_safe_text(prompt, GLOBAL_TOKENIZER)
 
     print("😱 enhanced pront good")
 
@@ -227,7 +227,7 @@ def test_txt2animation(prompt, enhance_func, pipeline_animation ,seed=42) -> flo
         # Score qualité moyen sur les frames générées
         scores = [image_quality_score(frame) for frame in frames]
         avg_score = float(np.mean(scores))
-        print(f"📈 Score animation (CPU, {enhance_func.__name__}) : {avg_score:.2f}")
+        print(f"📈 Score animation (CPU) : {avg_score:.2f}")
         return avg_score
 
     except Exception as e:
@@ -236,13 +236,14 @@ def test_txt2animation(prompt, enhance_func, pipeline_animation ,seed=42) -> flo
 
 
 # --- Test pour Text2Image ---
-def test_txt2img(prompt, enhance_func):
+def test_txt2img(prompt):
     """
     Génère une image via LCMTextToImage (ne supporte pas generator).
     """
     lcm_diffusion_setting = LCMDiffusionSetting()
-    enhanced_prompt = clip_safe_text(enhance_func(prompt), GLOBAL_TOKENIZER)
+    enhanced_prompt = clip_safe_text(prompt, GLOBAL_TOKENIZER)
     lcm_diffusion_setting.prompt = enhanced_prompt
+    print(enhanced_prompt)
 
     # Pas de generator ici
     result = GLOBAL_TXT_MODEL.generate(lcm_diffusion_setting=lcm_diffusion_setting)
@@ -254,9 +255,10 @@ def test_txt2img(prompt, enhance_func):
 
 
 # --- Test pour Img2Img (supporte generator) ---
-def test_img2img(prompt, input_image, enhance_func, seed=42):
+def test_img2img(prompt, input_image, seed=42):
     pipeline = get_image_to_image_pipeline(GLOBAL_LCM_PIPELINE)
-    prompt_enhanced = clip_safe_text(enhance_func(prompt), GLOBAL_TOKENIZER)
+    prompt_enhanced = clip_safe_text(prompt, GLOBAL_TOKENIZER)
+
 
     generator = torch.Generator(device=GLOBAL_DEVICE).manual_seed(seed)
 
@@ -273,7 +275,7 @@ def test_img2img(prompt, input_image, enhance_func, seed=42):
 
 
 # --- Test pour Interpolation (supporte generator) ---
-def test_interpolation(prompt: str, enhance_func, interpolation_type="double_prompt", seed=42) -> float:
+def test_interpolation(prompt: str, interpolation_type="double_prompt", seed=42) -> float:
     """
     Évalue un prompt via interpolation.
     - interpolation_type = "double_prompt" / "one_prompt" / "pos_neg"
@@ -281,7 +283,7 @@ def test_interpolation(prompt: str, enhance_func, interpolation_type="double_pro
     pipeline = GLOBAL_LCM_PIPELINE
     device = GLOBAL_DEVICE
 
-    enhanced_prompt = enhance_func(prompt)
+    enhanced_prompt = prompt
     safe_prompt = clip_safe_text(enhanced_prompt, pipeline.tokenizer)
 
     generator = torch.Generator(device=device).manual_seed(seed)
@@ -342,7 +344,7 @@ def test_interpolation(prompt: str, enhance_func, interpolation_type="double_pro
             "black and white, weird colors, blurry, lowres"
         )
 
-        safe_prompt = clip_safe_text(enhance_func(prompt), pipeline.tokenizer)
+        safe_prompt = clip_safe_text(prompt, pipeline.tokenizer)
 
         # Fusion textuelle : simule une interpolation entre le positif et le négatif
         blended_prompt = (
@@ -377,46 +379,53 @@ def choose_best_strategy(prompt, mode="txt2img", interpolation_type="double_prom
 
     enhanced_ai = enhance_prompt(prompt)
     enhanced_kw = enhance_prompt_keywords(prompt)
+    print(f" Prompt IA amélioré : {enhanced_ai}")
+    print(f" Prompt Mots-clés amélioré : {enhanced_kw}")
 
     # Utilisation de lamba pour passer la fonction d'amélioration
     if mode == "txt2img":
-        score_ai = test_txt2img(enhanced_ai, lambda x: x)
-        score_kw = test_txt2img(enhanced_kw, lambda x: x)
+        print("JE TEST TEXTTWOIMG VOCICI LEMOJIE CHECK ✅")
+        score_ai = test_txt2img(enhanced_ai)
+        score_kw = test_txt2img(enhanced_kw)
 
     elif mode == "interpolation":
-        score_ai = test_interpolation(enhanced_ai, lambda x: x, interpolation_type, seed_ai)
-        score_kw = test_interpolation(enhanced_kw, lambda x: x, interpolation_type, seed_kw)
+        score_ai = test_interpolation(enhanced_ai,interpolation_type, seed_ai)
+        score_kw = test_interpolation(enhanced_kw,interpolation_type, seed_kw)
 
     elif mode == "img2img" and input_image is not None:
-        score_ai = test_img2img(enhanced_ai, input_image, lambda x: x, seed_ai)
-        score_kw = test_img2img(enhanced_kw, input_image, lambda x: x, seed_kw)
+        print("JE TEST L'IMGTWOIMG VOCICI LEMOJIE CHECK ✅")
+        score_ai = test_img2img(enhanced_ai, input_image, seed_ai)
+        score_kw = test_img2img(enhanced_kw, input_image, seed_kw)
 
     elif mode == "animation":
-        score_ai = test_txt2animation(enhanced_ai, lambda x: x, seed_ai)
-        score_kw = test_txt2animation(enhanced_kw, lambda x: x, seed_kw)
+        print("JE TEST L'ANIM VOCICI LEMOJIE CHECK ✅")
+        score_ai = test_txt2animation(enhanced_ai, seed_ai)
+        score_kw = test_txt2animation(enhanced_kw, seed_kw)
 
     elif mode == "inpainting" and input_image is not None and mask_image is not None:
-        score_ai = test_inpainting(enhanced_ai, input_image, mask_image, lambda x: x)
-        score_kw = test_inpainting(enhanced_kw, input_image, mask_image, lambda x: x)
+        print("JE TEST L'INPAINTING VOCICI LEMOJIE CHECK ✅")
+        score_ai = test_inpainting(enhanced_ai, input_image, mask_image)
+        score_kw = test_inpainting(enhanced_kw, input_image, mask_image)
 
     elif mode == "lora" and "lora_path" in kwargs:
+        print("JE TEST LORA VOCICI LEMOJIE CHECK ✅")
         lora_path = kwargs.get("lora_path")
-        score_ai = test_lora(enhanced_ai, lora_path, lambda x: x)
-        score_kw = test_lora(enhanced_kw, lora_path, lambda x: x)
+        score_ai = test_lora(enhanced_ai, lora_path)
+        score_kw = test_lora(enhanced_kw, lora_path)
 
     else:
-        score_ai = test_txt2img(enhanced_ai, lambda x: x)
-        score_kw = test_txt2img(enhanced_kw, lambda x: x)
+        score_ai = test_txt2img(enhanced_ai)
+        score_kw = test_txt2img(enhanced_kw)
 
     print(f"Scores → IA: {score_ai:.2f} | Mots-clés: {score_kw:.2f}")
 
     if abs(score_ai - score_kw) < 0.05:
         print(" Scores équivalents, préférence IA par défaut.")
-        return clip_safe_text(enhance_prompt(prompt), GLOBAL_TOKENIZER)
+        return clip_safe_text(enhanced_ai, GLOBAL_TOKENIZER)
 
     if score_ai > score_kw:
         print(" Choix final : stratégie IA")
-        return clip_safe_text(enhance_prompt(prompt), GLOBAL_TOKENIZER)
+        return clip_safe_text(enhanced_ai, GLOBAL_TOKENIZER)
     else:
         print(" Choix final : stratégie mots-clés")
-        return clip_safe_text(enhance_prompt_keywords(prompt), GLOBAL_TOKENIZER)
+        return clip_safe_text(enhanced_kw, GLOBAL_TOKENIZER)
