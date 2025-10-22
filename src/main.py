@@ -1,3 +1,5 @@
+import math
+
 import numpy as np
 from PIL import Image, ImageDraw
 from datetime import datetime
@@ -230,13 +232,29 @@ def inpainting():
         return jsonify({"error": str(e)}), 500
 
 
-
-
 def generate_mask_from_prompt(mask_prompt, image_size):
+    """
+    Génère un masque carré BLANC centré couvrant environ 90% de l'image.
+    IGNORE TOUJOURS le mask_prompt.
+    """
     mask = Image.new("L", image_size, color="black")
     draw = ImageDraw.Draw(mask)
     w, h = image_size
-    draw.rectangle((w//4, h//4, 3*w//4, 3*h//4), fill="white")
+
+    side_fraction = math.sqrt(0.9)
+
+    margin_fraction = (1 - side_fraction) / 2
+
+    start_x = int(w * margin_fraction)
+    start_y = int(h * margin_fraction)
+    end_x = w - start_x
+    end_y = h - start_y
+
+    print(f"    (Masque Carré ~90%) Dessin d'un grand rectangle blanc pour '{mask_prompt}'")
+    draw.rectangle(
+        (start_x, start_y, end_x, end_y),
+        fill="white"
+    )
     return mask
 
 @app.route('/generate/image_to_image', methods=['POST'])
