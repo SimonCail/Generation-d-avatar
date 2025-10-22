@@ -24,7 +24,10 @@ from src.components.dream_scene_function import dream_scene_interpolation_two_pr
 from src.user_consts import STYLES
 
 app = Flask(__name__)
-CORS(app)  
+CORS(app, resources={
+    r"/generate/*": {"origins": "*"},
+    r"/static/outputs/*": {"origins": "*"}
+})
 
 pipeline_cache = {}
 
@@ -105,6 +108,45 @@ def handle_text_to_image():
     })
 
 
+@app.route('/generate/avatar', methods=['POST'])
+def handle_avatar_generation():
+    try:
+        data = request.json
+        prompt_recu = data.get('prompt')
+        style_recu = data.get('style')  # On peut le récupérer si le front l'envoie
+
+        if not prompt_recu:
+            return jsonify({"error": "Le 'prompt' est manquant"}), 400
+
+        print("--- Lancement de la génération de 3 avatars ---")
+        print(f"Prompt de base : {prompt_recu}")
+
+        avatars_base64 = []
+        # On génère 3 images en boucle
+        for i in range(3):
+            print(f"Génération de l'avatar n°{i + 1}...")
+            # Note: Ta fonction dream_scene_txt_two_image doit donner un résultat
+            # légèrement différent à chaque fois (grâce à une seed aléatoire).
+            image_en_base64 = dream_scene_txt_two_image(prompt_recu, style_recu)
+            if image_en_base64:
+                avatars_base64.append(image_en_base64)
+
+        print(f"-> {len(avatars_base64)} avatars générés avec succès.")
+
+        if not avatars_base64:
+            return jsonify({"error": "La génération d'image a échoué pour les 3 tentatives"}), 500
+
+        # On renvoie la liste des 3 images, dans le format que le JS attend
+        return jsonify({
+            "generated_avatars": avatars_base64
+        })
+
+    except Exception as e:
+        print(f"ERREUR MAJEURE dans /generate/avatar : {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
 @app.route("/generate/inpainting", methods=["POST"])
 def inpainting():
     try:
@@ -122,14 +164,15 @@ def inpainting():
         mask_image = None
         mask_data = data.get("mask_data", None)
         if mask_data:
+            print("--- Mode: Masque Dessiné ---")
             mask_bytes = base64.b64decode(mask_data)
             mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
-            # inversion du masque
             mask_image = Image.eval(mask_image, lambda x: 255 - x)
 
         mask_prompt = data.get("mask_prompt", None)
         if mask_prompt and not mask_image:
-            mask_image = generate_mask_from_prompt(mask_prompt, init_image.size)
+            print(f"--- Mode: Masque Automatique via Prompt : '{mask_prompt}' ---")
+            mask_image = generate_mask_from_prompt(mask_prompt , init_image.size)
 
         if mask_image is None:
             return jsonify({"error": "Mask could not be created or found."}), 400
@@ -166,6 +209,7 @@ def inpainting():
         import traceback
         traceback.print_exc()
         return jsonify({"error": str(e)}), 500
+
 
 
 def generate_mask_from_prompt(mask_prompt, image_size):
