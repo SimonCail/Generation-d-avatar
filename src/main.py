@@ -9,6 +9,7 @@ import torch
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
 from diffusers.utils import export_to_gif
 
+from src.components.dream_scene_function.dream_scene_post_visualization import generate_post_visualization
 from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
 
 import src.user_consts as consts
@@ -396,7 +397,29 @@ def get_progress():
         "progress_value": current_progress
     })
 
+@app.route('/generate/post_visualization', methods=['POST'])
+def handle_post_visualization():
+    """
+    Nouveau point de terminaison pour gérer le flux complet de
+    visualisation de post (ETAPES 1 & 2).
+    """
+    data = request.json
+    prompt_recu = data.get('prompt')
+    style_recu = data.get('style')
+    generated_images_b64 = []
+    if not prompt_recu:
+        return jsonify({"error": "Le 'prompt' est manquant dans la requête"}), 400
 
+    for i in range(3):
+        image_b64 = dream_scene_txt_two_image(prompt_recu, style_recu)
+
+        if image_b64 is None:
+            return jsonify({"error": "Erreur interne lors de la génération de l'image"}), 500
+        generated_images_b64.append(image_b64)
+
+    return jsonify({
+        "generated_image": generated_images_b64
+    })
 
 
 if __name__ == '__main__':
