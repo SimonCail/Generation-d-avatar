@@ -34,13 +34,13 @@
 
 <div class="container mx-auto bg-white border p-6 rounded-lg shadow-lg max-w-2xl">
 
-    <h2 class="text-2xl font-bold mb-4 text-center text-yellow-800">Post Visualization Generator</h2>
-    <p class="text-center text-gray-500 mb-6">Generate image variations or an animation for your social media post.</p>
+    <h2 class="text-2xl font-bold mb-4 text-center text-yellow-800">Studio Culinaire AI 🍜</h2>
+    <p class="text-center text-gray-500 mb-6">Générez des posts appétissantes de plats en quelques clics.</p>
 
     <form id="postviz-form" class="space-y-4">
-        
+
         <div>
-            <label for="generation-mode-postviz" class="block text-gray-700 font-semibold">Generation Type:</label>
+            <label for="generation-mode-postviz" class="block text-gray-700 font-semibold">Mode de Génération :</label>
             <select id="generation-mode-postviz" name="postviz_mode" class="w-full p-2 border border-gray-300 rounded mt-1" onchange="updatePostVizUI()">
                 <option value="text" selected>Prompt Only (3 Images)</option>
                 <option value="image">Prompt + Image (3 Images)</option>
@@ -50,14 +50,14 @@
         </div>
 
         <div>
-            <label for="prompt_postviz" class="block text-gray-700 font-semibold">Post Content (Prompt):</label>
+            <label for="prompt_postviz" class="block text-gray-700 font-semibold">Prompt :</label>
             <textarea id="prompt_postviz" name="prompt" class="w-full p-2 border border-gray-300 rounded mt-1" rows="5" placeholder="Enter the post text here..."></textarea>
         </div>
         <div id="postviz_image_upload_section" class="hidden">
             <label for="image_file_postviz" class="block text-gray-700 font-semibold">Upload Image:</label>
             <input type="file" id="image_file_postviz" name="image_file_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" accept="image/*">
         </div>
-        
+
         <div id="postviz_lora_upload_section" class="hidden">
             <label for="lora_file_postviz" class="block text-gray-700 font-semibold">Upload LoRA file (.safetensors):</label>
             <input type="file" id="lora_file_postviz" name="lora_file_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" accept='.safetensors'>
@@ -66,9 +66,9 @@
             <label for="lora_placeholder_postviz" class="block text-gray-700 font-semibold">LoRA Placeholder (optional):</label>
             <input type="text" id="lora_placeholder_postviz" name="lora_placeholder_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" placeholder="Ex: sks_person, a_style...">
         </div>
-        
+
         <div>
-            <label for="style_postviz" class="block text-gray-700 font-semibold">Style (optional):</label>
+            <label for="style_postviz" class="block text-gray-700 font-semibold">Style (optionel):</label>
             <select id="style_postviz" name="style" class="w-full p-2 border border-gray-300 rounded mt-1">
                 <option value="">Select a style</option>
                 <option value="anime">Anime</option>
@@ -87,17 +87,17 @@
             <button id="submit-button_postviz" type="submit" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold px-6 py-2 rounded">Generate Visualization</button>
         </div>
     </form>
-    
+
     <div id="loader_postviz" class="loader mx-auto my-4 hidden"></div>
 
     <div id="output_video" class="mt-8 hidden">
         <div id="results_video" class="hidden">
             <h3 class="text-xl font-semibold text-center">Your Animations! Select your favorite.</h3>
-            
+
             <div class="mt-4 text-center">
                 <img id="main_gif" class="max-w-full lg:max-w-lg h-auto mx-auto rounded-lg shadow-md" alt="Animation sélectionnée">
             </div>
-            
+
             <div id="user-actions-video" class="flex justify-center items-center space-x-4 mt-4">
                 <a id="download-button-gif" href="#" download="animation.gif" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Download GIF</a>
             </div>
@@ -109,7 +109,7 @@
 
     <div id="output_postviz" class="mt-8 hidden">
         <div id="results_postviz" class="hidden">
-            <h3 class="text-xl font-semibold text-center">Your Visualizations! Select your favorite.</h3>
+            <h3 class="text-xl font-semibold text-center">Vos visualisations ! Choisissez votre préférée.</h3>
             
             <div class="mt-4 text-center">
                 <img id="main_postviz_image" class="max-w-full lg:max-w-lg h-auto mx-auto rounded-lg shadow-md" alt="Selected Visualization">
