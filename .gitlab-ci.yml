@@ -1,0 +1,66 @@
+default:
+  tags:
+    - virtuav
+
+stages:
+  - build
+  - deploy
+
+variables:
+  URL_REGISTRE_IMAGE: "reg.chez-wam.info"
+  NEXUS_USER: "ociuser"
+  NEXUS_PASSWD: "ocipasswd"
+
+  BACKEND_PATH: "${CI_PROJECT_DIR}/src"
+  FRONTEND_PATH: "${CI_PROJECT_DIR}/src/frontend"
+
+  HTTP_PROXY: "http://proxy.univ-lille.fr:3128"
+  HTTPS_PROXY: "http://proxy.univ-lille.fr:3128"
+  NO_PROXY: "localhost,127.0.0.1,.univ-lille.fr"
+
+build_backend:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.18.0-debug
+    entrypoint: [""]
+  script:
+    - mkdir -p /kaniko/.docker
+    - echo "{\"auths\":{\"${URL_REGISTRE_IMAGE}\":{\"auth\":\"$(printf "%s:%s" "${NEXUS_USER}" "${NEXUS_PASSWD}" | base64 | tr -d '\n')\"}}}" > /kaniko/.docker/config.json
+
+    - echo "🔧 Building backend Docker image..."
+    - >-
+      /kaniko/executor
+      --context "${BACKEND_PATH}"
+      --dockerfile "${BACKEND_PATH}/Dockerfile"
+      --destination "${URL_REGISTRE_IMAGE}/sae5-backend-benjamin:latest"
+      --build-arg HTTP_PROXY="${HTTP_PROXY}"
+      --build-arg HTTPS_PROXY="${HTTPS_PROXY}"
+      --build-arg NO_PROXY="${NO_PROXY}"
+
+build_frontend:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.18.0-debug
+    entrypoint: [""]
+  script:
+    - mkdir -p /kaniko/.docker
+    - echo "{\"auths\":{\"${URL_REGISTRE_IMAGE}\":{\"auth\":\"$(printf "%s:%s" "${NEXUS_USER}" "${NEXUS_PASSWD}" | base64 | tr -d '\n')\"}}}" > /kaniko/.docker/config.json
+
+    - echo "🔧 Building frontend Docker image..."
+    - >-
+      /kaniko/executor
+      --context "${FRONTEND_PATH}"
+      --dockerfile "${FRONTEND_PATH}/Dockerfile"
+      --destination "${URL_REGISTRE_IMAGE}/sae5-frontend-benjamin:latest"
+      --build-arg HTTP_PROXY="${HTTP_PROXY}"
+      --build-arg HTTPS_PROXY="${HTTPS_PROXY}"
+      --build-arg NO_PROXY="${NO_PROXY}"
+
+deploy_nomad:
+  stage: deploy
+  image: reg.chez-wam.info/nomad:prof-2.2
+  script:
+    - export NOMAD_ADDR=https://nomad.virtu.chez-wam.info/
+    - export NOMAD_TOKEN="70f3d061-da6e-1e89-1496-259dbe1705be"
+    - echo "🚀 Déploiement sur Nomad..."
+    - nomad run sae5-projet.nomad
