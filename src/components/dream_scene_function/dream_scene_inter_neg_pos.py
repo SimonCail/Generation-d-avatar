@@ -30,7 +30,7 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
 
     # Choix du meilleur prompt avec ta fonction IA/keywords
     prompt = choose_best_strategy(prompt, interpolation_type="pos_neg", mode="interpolation")
-    nb_images = 1
+    nb_images = 24
 
     negative_prompt = (
         "poorly drawn, cartoon, 2d, disfigured, bad art, deformed, extra limbs, "

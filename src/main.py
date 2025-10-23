@@ -3,8 +3,8 @@ from datetime import datetime
 import base64
 import io
 import os
-import uuid
 import torch
+from diskcache import Cache
 
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
 from diffusers.utils import export_to_gif
@@ -34,6 +34,26 @@ OUTPUT_DIR = "static/outputs"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 current_progress = 0
+
+
+# Chemin du cache (même que celui utilisé ailleurs)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CACHE_DIR = os.path.join(BASE_DIR, "static", "cache")
+
+# On crée le dossier si besoin
+os.makedirs(CACHE_DIR, exist_ok=True)
+
+# On ouvre le cache DiskCache
+cache = Cache(CACHE_DIR)
+
+# on vide tout le cache au lancement
+try:
+    cache.clear()
+    print(f"[DISKCACHE] Cache vidé au démarrage ({CACHE_DIR})")
+except Exception as e:
+    print(f"[DISKCACHE] Erreur lors du vidage du cache : {e}")
+
+cache.close()
 
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
 def generate_text_to_image_interpolation():
