@@ -1,66 +1,54 @@
-import imageio.v3 as iio
-import os
-import src.user_consts as consts
+from src.components.dream_scene_function.utils.cache_index import (
+    get_cached_image, save_image_to_cache
+)
+from src.components.dream_scene_function.utils import image_to_base64
 from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
 from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
-
-import base64
-import io
-import uuid
+from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
+import src.user_consts as consts
 
 
-def dream_scene_txt_two_image(prompt, style):
-    """
-    Génère 4 images (une par une), les sauvegarde localement et les retourne
-    sous forme de liste base64.
-    """
-    print("Initialisation du modèle LCM... (cela peut prendre un moment)")
+def dream_scene_txt_two_image(prompt, style, seed=42, num_inference_steps=4, guidance_scale=1.0, mode="txt2img"):
+    params = {k: v for k, v in {
+        "prompt": prompt,
+        "style": style,
+        "seed": seed,
+        "num_inference_steps": num_inference_steps,
+        "guidance_scale": guidance_scale,
+        "mode": mode,
+        "full_prompt": None,
+    }.items() if v is not None}
+
+    # Vérifie d'abord le cache global
+    cached = get_cached_image(**params)
+    if cached:
+        print("Image trouvée dans le cache global.")
+        return cached
+
+    # Sinon, on génère l'image
+    print("Génération d'une nouvelle image (non trouvée dans le cache)...")
+
     model = LCMTextToImage()
     model.init()
     lcm_diffusion_setting = LCMDiffusionSetting()
-    print("Modèle initialisé. Prêt à recevoir des requêtes.")
 
-    # Combine le prompt et le style
     style_description = consts.STYLES.get(style, style)
+    best_prompt = choose_best_strategy(prompt, mode=mode)
+    full_prompt = f"{best_prompt}, {style_description}"
 
-    # --- 2. Combinaison du prompt ---
-    full_prompt = f"{prompt}, {style_description}"
+    params["full_prompt"] = full_prompt
 
-    # --- 3. Configuration de la génération (version sûre) ---
+    print("Génération Txt2Img pour le prompt : ", full_prompt)
+
     lcm_diffusion_setting.prompt = full_prompt
 
-    base64_images_list = []
-    num_images_to_generate = 4  # On génère 4 images
+    result = model.generate(lcm_diffusion_setting=lcm_diffusion_setting)
+    image = result[0]
 
-    print(f"Génération de {num_images_to_generate} images (une par une) pour : {full_prompt}")
+    image_base64 = image_to_base64(image)
 
-    # --- DÉBUT DE LA MODIFICATION : Boucle de génération ---
-    for i in range(num_images_to_generate):
-        print(f"Génération image {i + 1}/{num_images_to_generate}...")
+    # Enregistre dans le cache global
+    save_image_to_cache(image_base64, **params)
+    print("Image sauvegardée dans le cache global.")
 
-        # On appelle la fonction de génération originale, 1 fois
-        result = model.generate(lcm_diffusion_setting=lcm_diffusion_setting)
-        image = result[0]  # L'image est un array numpy
-
-        # --- Sauvegarde locale et Conversion Base64 ---
-        try:
-            output_dir = consts.OUT_IMAGES_TRANSCRIPTION_FOLDER
-            os.makedirs(output_dir, exist_ok=True)
-            filename = f"{uuid.uuid4()}.png"
-            out_fpath = os.path.join(output_dir, filename)
-            iio.imwrite(out_fpath, image)  # Sauvegarde locale
-
-            # --- Conversion en Base64 ---
-            buffer = io.BytesIO()
-            iio.imwrite(buffer, image, format="PNG")  # Écrit l'image en PNG dans la RAM
-            image_bytes = buffer.getvalue()
-            image_base64 = base64.b64encode(image_bytes).decode('utf-8')
-            base64_images_list.append(image_base64)
-
-        except Exception as e:
-            print(f"Erreur lors de la sauvegarde ou de l'encodage de l'image {i + 1} : {e}")
-    # --- FIN DE LA MODIFICATION ---
-
-    print(f"{len(base64_images_list)} images prêtes à être retournées.")
-    # Retourne la LISTE des strings base64
-    return base64_images_list
+    return image_base64

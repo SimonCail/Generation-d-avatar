@@ -3,20 +3,8 @@ from datetime import datetime
 import base64
 import io
 import os
-import uuid
 import torch
-
-from src.components.dream_scene_function.utils import classify_and_sort_images
-
-try:
-    import clip
-    from simulacra_fit_linear_model import AestheticMeanPredictionLinearModel
-
-    SCORING_MODELS_AVAILABLE = True
-except ImportError as e:
-    print(f"--- ATTENTION : Import manquant pour le scoring ({e}). ---")
-    print("--- ATTENTION : Le CLASSEMENT SIMULÉ (PLACEHOLDER) sera utilisé. ---")
-    SCORING_MODELS_AVAILABLE = False
+from diskcache import Cache
 
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
 from diffusers.utils import export_to_gif
@@ -32,9 +20,11 @@ from lib.fastsdcpu.models.lcmdiffusion_setting import LCMLora, LCMDiffusionSetti
 
 from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
-from src.components.dream_scene_function import dream_scene_inter_pos_neg, dream_scene_img_two_image
+from src.components.dream_scene_function import dream_scene_inter_pos_neg, dream_scene_img_two_image, \
+    choose_best_strategy
 from src.components.dream_scene_function import dream_scene_inter_one_prompt
 from src.components.dream_scene_function import dream_scene_interpolation_two_prompt
+from src.components.dream_scene_function.utils import image_to_base64, classify_and_sort_images
 from src.user_consts import STYLES
 
 app = Flask(__name__)
@@ -47,6 +37,26 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 current_progress = 0
 gallery_images = []
+
+
+# Chemin du cache (même que celui utilisé ailleurs)
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CACHE_DIR = os.path.join(BASE_DIR, "static", "cache")
+
+# On crée le dossier si besoin
+os.makedirs(CACHE_DIR, exist_ok=True)
+
+# On ouvre le cache DiskCache
+cache = Cache(CACHE_DIR)
+
+# on vide tout le cache au lancement
+try:
+    cache.clear()
+    print(f"[DISKCACHE] Cache vidé au démarrage ({CACHE_DIR})")
+except Exception as e:
+    print(f"[DISKCACHE] Erreur lors du vidage du cache : {e}")
+
+cache.close()
 
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
 def generate_text_to_image_interpolation():
@@ -193,53 +203,39 @@ def inpainting():
         if mask_image is None:
             return jsonify({"error": "Mask could not be created or found."}), 400
 
-        num_images_to_generate = 4
-        num_inference_steps = 4
-        base64_images_list = []
-        current_progress = 10
+        inpainted = generate_inpainted_image(
+            prompt=prompt,
+            style_key=style,
+            image_base=init_image,
+            mask_base=mask_image,
+        )
 
         output_dir = 'static/outputs'
         os.makedirs(output_dir, exist_ok=True)
 
-        for i in range(num_images_to_generate):
-            inpainted = generate_inpainted_image(prompt, init_image, mask_image, style)
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        filename = f"inpainted_{timestamp}.png"
+        output_path = os.path.join(output_dir, filename)
 
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            filename = f"inpainted_{timestamp}.png"
-            output_path = os.path.join(output_dir, filename)
+        inpainted.save(output_path)
+        print(f"Image sauvegardée avec succès ici : {output_path}")
 
-            inpainted.save(output_path)
-            print(f"Image sauvegardée avec succès ici : {output_path}")
+        buffered_output = io.BytesIO()
+        inpainted.save(buffered_output, format="PNG")
+        generated_base64 = base64.b64encode(buffered_output.getvalue()).decode("utf-8")
 
-            buffered_output = io.BytesIO()
-            inpainted.save(buffered_output, format="PNG")
-            generated_base64 = base64.b64encode(buffered_output.getvalue()).decode("utf-8")
-
-            print("Génération Inpainting terminée. Classement...")
-            current_progress = 95
-
-            sorted_scored_images = classify_and_sort_images(base64_images_list)
-
-            current_progress = 98
-
-            gallery_images.extend(sorted_scored_images)
-            best_image_b64 = sorted_scored_images[0][0]
-
-            mask_base64 = None
-            if mask_image:
-                buffered_mask = io.BytesIO()
-                mask_image.save(buffered_mask, format="PNG")
-                mask_base64 = base64.b64encode(buffered_mask.getvalue()).decode("utf-8")
-
-        current_progress = 100
+        mask_base64 = None
+        if mask_image:
+            buffered_mask = io.BytesIO()
+            mask_image.save(buffered_mask, format="PNG")
+            mask_base64 = base64.b64encode(buffered_mask.getvalue()).decode("utf-8")
 
         return jsonify({
-            "generated_image": best_image_b64,
+            "generated_image": generated_base64,
             "mask_image": mask_base64
         })
 
     except Exception as e:
-        current_progress = 0  # Reset en cas d'erreur
         print("Erreur inpainting :", e)
         import traceback
         traceback.print_exc()
@@ -250,15 +246,11 @@ def generate_mask_from_prompt(mask_prompt, image_size):
     mask = Image.new("L", image_size, color="black")
     draw = ImageDraw.Draw(mask)
     w, h = image_size
-    draw.rectangle((w // 4, h // 4, 3 * w // 4, 3 * h // 4), fill="white")
+    draw.rectangle((w//4, h//4, 3*w//4, 3*h//4), fill="white")
     return mask
-
 
 @app.route('/generate/image_to_image', methods=['POST'])
 def handle_image_to_image():
-    global current_progress
-    current_progress = 0
-
     data = request.json
     prompt_recu = data.get('prompt')
     style_recu = data.get('style')
@@ -285,37 +277,26 @@ def load_pipeline():
 
     try:
         # Tente d'utiliser le GPU (cuda)
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+        device = "cpu"
+        dtype = torch.float32
 
-        cuda_available = torch.cuda.is_available()
-        device_map = "auto" if cuda_available else "cpu"
-        low_cpu_mem = not cuda_available
-
-        adapter = MotionAdapter.from_pretrained("wangfuyun/AnimateLCM", torch_dtype=dtype, device_map=device_map)
+        adapter = MotionAdapter.from_pretrained("wangfuyun/AnimateLCM", torch_dtype=dtype)
         pipe_animate = AnimateDiffPipeline.from_pretrained(
             "emilianJR/epiCRealism",
             motion_adapter=adapter,
-            torch_dtype=dtype,
-            device_map = device_map,
-            low_cpu_mem_usage = low_cpu_mem
+            torch_dtype=dtype
         )
         pipe_animate.scheduler = LCMScheduler.from_config(pipe_animate.scheduler.config, beta_schedule="linear")
+
+        # Chargement des poids LoRA
         pipe_animate.load_lora_weights("wangfuyun/AnimateLCM",
                                        weight_name="AnimateLCM_sd15_t2v_lora.safetensors",
                                        adapter_name="lcm-lora")
         pipe_animate.set_adapters(["lcm-lora"], [0.8])
 
         # Optimisations pour la mémoire (utilisent 'accelerate' - résout votre problème initial)
-        if cuda_available:
-            pipe_animate.enable_vae_slicing()
-            pipe_animate.enable_model_cpu_offload()
-            pipe_animate.to(device)
-            print(f"Pipeline AnimateDiff chargé sur GPU ({device}).")
-        else:
-            # sur CPU, conserver float32 et éviter les mécanismes d'offload qui requièrent CUDA
-            pipe_animate.to(device)
-            print("Pipeline AnimateDiff chargé en mode CPU (CUDA non disponible).")
+        pipe_animate.enable_vae_slicing()
+        pipe_animate.enable_model_cpu_offload()
 
         # Met le modèle en cache
         pipeline_cache['pipe_animate'] = pipe_animate
@@ -331,48 +312,69 @@ def load_pipeline():
 
 @app.route('/generate/text_to_image_lora', methods=['POST'])
 def generate_text_to_image_lora():
-    # --- CETTE FONCTION EST DÉJÀ CORRECTE (INCHANGÉE) ---
-    global current_progress
-    current_progress = 0
+    """
+    Point de terminaison API pour la génération text2image avec un LoRA personnalisé.
+    Inclut un système de cache global basé sur le prompt, le style et le contenu du LoRA.
+    """
+
+    from src.components.dream_scene_function.utils.cache_index import get_cached_image, save_image_to_cache
+    from src.components.dream_scene_function.utils import image_to_base64
+    from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
+    import hashlib
+    import uuid
+
     lora_temp_path = f"temp_lora_{uuid.uuid4()}.safetensors"
     model = LCMTextToImage()
     model.init()
 
     try:
-        # 1. Récupérer les données JSON envoyées par le client (test_tabs.html)
+        # === 1. Lecture des données ===
         data = request.get_json()
         if not data:
             return jsonify(error="Aucune donnée JSON reçue"), 400
 
         safetensors_b64 = data.get('safetensors')
         prompt = data.get('prompt')
-        style_key = data.get('style')
+        style_key = data.get('style', "")
 
-        # 2. Valider les entrées
-        if not all([safetensors_b64, prompt]):
+        if not safetensors_b64 or not prompt:
             return jsonify(error="Champs manquants: 'safetensors' ou 'prompt' requis"), 400
 
-        # 3. Construire le prompt final avec le style (depuis user_consts.py)
-        final_prompt = prompt
-        if style_key and style_key in consts.STYLES:
-            style_prompt = consts.STYLES[style_key]
-            final_prompt = f"{prompt}, {style_prompt}"
+        # === 2. Décodage du LoRA et hashage pour le cache ===
+        safetensors_data = base64.b64decode(safetensors_b64)
+        with open(lora_temp_path, "wb") as f:
+            f.write(safetensors_data)
+        print(f"Fichier LoRA sauvegardé temporairement: {lora_temp_path}")
 
-        print(f"--- Requête LoRA reçue ---")
-        print(f"Prompt final: {final_prompt}")
+        lora_hash = hashlib.sha256(safetensors_data).hexdigest()
 
-        # 4. Décoder et sauvegarder le fichier LoRA temporairement
-        try:
-            safetensors_data = base64.b64decode(safetensors_b64)
-            with open(lora_temp_path, "wb") as f:
-                f.write(safetensors_data)
-            print(f"Fichier LoRA sauvegardé temporairement: {lora_temp_path}")
-        except Exception as e:
-            print(f"Erreur décodage/sauvegarde LoRA: {str(e)}")
-            return jsonify(error=f"Erreur lors du décodage/sauvegarde du fichier LoRA: {str(e)}"), 400
+        # === 3. Construction du prompt final ===
+        style_description = consts.STYLES.get(style_key, style_key)
+        final_prompt = f"{prompt}, {style_description}"
 
+        # === 4. Préparation des paramètres du cache ===
+        params = {
+            "prompt": prompt,
+            "style_key": style_key,
+            "mode": "lora",
+            "num_inference_steps": 4,
+            "guidance_scale": 1.0,
+            "lora_hash": lora_hash,
+        }
 
+        # === 5. Vérifie le cache ===
+        cached = get_cached_image(**params)
+        if cached:
+            print(" Image trouvée dans le cache global (LoRA).")
+            return jsonify(generated_image=cached)
 
+        print(" Génération d'une nouvelle image (non trouvée dans le cache)...")
+
+        # === 6. Choix automatique de stratégie ===
+        final_prompt = choose_best_strategy(final_prompt, mode="lora", lora_path=lora_temp_path)
+        print(f"Prompt final choisi : {final_prompt}")
+
+        # === 7. Configuration du LoRA ===
         lora_config = LCMLora(
 
             base_model_id="Lykon/dreamshaper-8",
@@ -380,109 +382,101 @@ def generate_text_to_image_lora():
             lcm_lora_id=lora_temp_path
         )
 
-        settings = LCMDiffusionSetting(
-            prompt=final_prompt,
-            negative_prompt="bad quality, worst quality, blurry",
-            use_lcm_lora=True,
-            lcm_lora=lora_config,
-            inference_steps=1,
-            image_width=512,
-            image_height=512,
-            guidance_scale=0.5,
-            diffusion_task=DiffusionTask.text_to_image.value,
-        )
+        settings = LCMDiffusionSetting()
+        settings.prompt = final_prompt
+        settings.negative_prompt = "bad quality, worst quality, blurry"
+        settings.inference_steps = 4
+        settings.use_lcm_lora = True
+        settings.lora.enabled = True
+        settings.lora.weight = 1.0
+        settings.diffusion_task = DiffusionTask.text_to_image.value
 
-        print("Configuration du pipeline LoRA...")
+        # === 8. Génération de l’image ===
+        print(" Génération de l'image LoRA...")
         model.init(lcm_diffusion_setting=settings)
-        base64_images_list = []
-        num_images_to_generate = 4
-        print(f"Génération de {num_images_to_generate} images LoRA (une par une)...")
-        current_progress = 10
-        for i in range(num_images_to_generate):
-            print(f"Génération image LoRA {i + 1}/{num_images_to_generate}...")
-            images = model.generate(lcm_diffusion_setting=settings)
-            generated_image = images[0]
-            buffer = io.BytesIO()
-            generated_image.save(buffer, format="PNG")
-            generated_image_b64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
-            base64_images_list.append(generated_image_b64)
-            current_progress = 10 + int(((i + 1) / num_images_to_generate) * 80)
-            print(f"Progrès: {current_progress}%")
-        print("Génération LoRA terminée. Classement...")
-        current_progress = 95
-        sorted_scored_images = classify_and_sort_images(base64_images_list)
-        gallery_images.extend(sorted_scored_images)
-        best_image_b64 = sorted_scored_images[0][0]
-        current_progress = 100
-        return jsonify(generated_image=best_image_b64)
+        images = model.generate(lcm_diffusion_setting=settings)
+        generated_image = images[0]
+        print(" Image générée avec succès !")
+
+        # === 9. Conversion base64 ===
+        generated_image_b64 = image_to_base64(generated_image)
+
+        # === 10. Sauvegarde dans le cache global ===
+        save_image_to_cache(generated_image_b64, **params)
+        print(" Image sauvegardée dans le cache global (LoRA).")
+
+        # === 11. Retour JSON ===
+        return jsonify(generated_image=generated_image_b64)
+
     except Exception as e:
-        current_progress = 0
-        print(f"Erreur majeure dans /generate/text_to_image_lora: {str(e)}")
+        print(f" Erreur majeure dans /generate/text_to_image_lora: {str(e)}")
         import traceback
         traceback.print_exc()
         return jsonify(error=str(e)), 500
 
     finally:
+        # Nettoyage du fichier temporaire
         if os.path.exists(lora_temp_path):
             try:
                 os.remove(lora_temp_path)
-                print(f"Fichier LoRA temporaire supprimé: {lora_temp_path}")
+                print(f" Fichier LoRA temporaire supprimé: {lora_temp_path}")
             except Exception as e:
-                print(f"Erreur lors de la suppression du fichier temp: {e}")
+                print(f" Erreur lors de la suppression du fichier temp: {e}")
 
 
 @app.route('/generate/text_to_animation', methods=['POST'])
 def text_to_animation():
-    # --- MODIFICATION POUR UTILISER make_callback ---
-    global current_progress
-    current_progress = 0
-
     data = request.json
     print(data)
     prompt = data.get('prompt', '')
     style = data.get('style', '')
 
+    from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
+
     pipe_animate = load_pipeline()
+
+    print("😱 pipeline good")
+
+    #choose_best_strategy(prompt, mode="animation", pipeline_animation=pipe_animate)
+
+    print("😱 prompt after strategy", prompt)
+
     if style != '':
         prompt = f"{prompt}, {consts.STYLES.get(style, '')}"
-
+    print(prompt)
     output = pipe_animate(
         prompt= prompt,
         negative_prompt="bad quality, worse quality, low resolution",
         num_frames=16,
         guidance_scale=2.0,
         num_inference_steps=6,
-        generator=torch.Generator("cpu").manual_seed(0), # cuda ou cpu
+        generator=torch.Generator("cuda").manual_seed(0), # cuda ou cpu
     )
     frames = output.frames[0]
 
-    current_progress = 98  # Sauvegarde du GIF
-
+    # sanitation simple du prompt pour le nom de fichier
     safe_prompt = ''.join(c if c.isalnum() else '_' for c in prompt)[:50]
     file_name = f"animatelcm_{safe_prompt}.gif"
     out_path = os.path.join(OUTPUT_DIR, file_name)
     export_to_gif(frames, out_path)
-    ajouter_filigrane_gif(out_path)
-    metadonnees = (f"Prompt : {prompt}, "
-                   f"Negative prompt: bad quality, worse quality, low resolution, "
-                   f"Steps: 6, Frames: 16, Sampler: LCMScheduler, CFG scale: 2.0, "
-                   f"Seed: 0, Size: 512x512, Model: emilianJR/epiCRealism with wangfuyun/AnimateLCM")
-    ajouter_metadonnee(out_path, metadonnees)
+
     generated_video_url = f"http://127.0.0.1:5005/{out_path}"
 
-    current_progress = 100  # Terminé
-
+    # 7. Retour de l'animation encodée en JSON
     return jsonify({
         "generated_video": generated_video_url
     })
 
 @app.route('/static/outputs/<path:filename>')
 def serve_generated_video(filename):
+    """Permet d’accéder à la vidéo depuis le navigateur"""
     """Permet d’accéder à la vidéo ou au GIF depuis le navigateur"""
     file_path = os.path.join(OUTPUT_DIR, filename)
     if filename.endswith('.gif'):
         return send_file(file_path, mimetype='image/gif')
     return send_file(file_path, mimetype='video/mp4')
+
+
 
 
 @app.route('/generate/get_progress', methods=['OPTIONS', 'POST', 'GET'])
@@ -503,12 +497,10 @@ def get_progress():
         progress_to_return = 0  # Plancher à 0
 
     return jsonify(progress_value=progress_to_return, status=status)
-    # --- FIN MODIFICATION ---
 
 
 @app.route('/gallery/all_images', methods=['GET'])
 def get_all_images():
-    # ... (code inchangé) ...
     try:
         sorted_gallery = sorted(gallery_images, key=lambda x: x[1], reverse=False)
         images_to_display = [img_b64 for img_b64, score in sorted_gallery]
