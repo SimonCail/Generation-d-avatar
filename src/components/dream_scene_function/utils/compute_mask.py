@@ -21,7 +21,7 @@ def compute_mask_hash(mask_base64: str, size=(64, 64)) -> str:
         arr = np.array(mask_small)
         binary = (arr > 128).astype(np.uint8)
 
-        # Hash stable du contenu réduit
+        # On récupère le hash pour la version binaire
         digest = hashlib.sha256(binary.tobytes()).hexdigest()
         return digest
     except Exception as e:

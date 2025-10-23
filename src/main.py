@@ -10,7 +10,6 @@ import torch
 from diskcache import Cache
 import random
 import uuid
-import imageio.v3 as iio
 
 
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
@@ -195,7 +194,7 @@ def inpainting():
         if not image_base64:
             return jsonify({"error": "No base64 image provided"}), 400
 
-        # --- Charger l'image initiale ---
+        # --- On charge l'image initiale ---
         image_bytes = base64.b64decode(image_base64)
         init_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
 
@@ -257,13 +256,13 @@ def inpainting():
             inpainted_pil_image.save(output_path)
             print(f"Image sauvegardée avec succès ici : {output_path}")
 
-            # Convertir l'image PIL en base64
+            # Conversion de l'image PIL en base64
             buffered_output = io.BytesIO()
             inpainted_pil_image.save(buffered_output, format="PNG")
             generated_base64 = base64.b64encode(buffered_output.getvalue()).decode("utf-8")
             base64_images_list.append(generated_base64)
 
-            # Mettre à jour la progression (par paliers, car le helper ne donne pas de callback)
+            # On met à jour la progression
             current_progress = 10 + int(((i + 1) / num_images_to_generate) * 80)
             print(f"Progrès: {current_progress}%")
 
@@ -274,7 +273,7 @@ def inpainting():
         gallery_images.extend(sorted_scored_images)
         best_image_b64 = sorted_scored_images[0][0]
 
-        # Convertir le masque en base64 pour l'affichage
+        # On convertie le masque en base64 pour l'affichage
         mask_base64 = None
         if mask_image:
             buffered_mask = io.BytesIO()
@@ -411,7 +410,7 @@ def generate_text_to_image_lora():
             print(f"Erreur décodage/sauvegarde LoRA: {str(e)}")
             return jsonify(error=f"Erreur lors du décodage/sauvegarde du fichier LoRA: {str(e)}"), 400
 
-        # --- Configuration du pipeline LoRA ---
+        # --- Configuration de la pipeline LoRA ---
         lora_config = LCMLora(
             base_model_id="Lykon/dreamshaper-8",
             lcm_lora_id=lora_temp_path
@@ -531,7 +530,7 @@ def load_pipeline():
         return None
 
 
-# --- Route Animation (Inchangée, utilise le callback) ---
+# --- Route Animation ---
 @app.route('/generate/text_to_animation', methods=['POST'])
 def text_to_animation():
     global current_progress
@@ -623,9 +622,9 @@ def handle_post_visualization():
     - image → dream_scene_img_two_image
     - lora → generate_text_to_image_lora
     - animation → AnimateDiffPipeline
-    Avec support du cache DiskCache.
+    Avec support du cache DiskCache + classement esthétique + 3 images renvoyées.
     """
-    global current_progress
+    global current_progress, gallery_images
     current_progress = 0
 
     data = request.json
@@ -639,17 +638,17 @@ def handle_post_visualization():
     if not prompt_recu:
         return jsonify({"error": "Le 'prompt' est manquant"}), 400
 
-    # --- Prépare le prompt complet ---
     style_description = consts.STYLES.get(style_recu, "")
     final_prompt = f"{prompt_recu}, {style_description}" if style_description else prompt_recu
 
     print(f"=== POST-VIZ MODE: {mode.upper()} ===")
     print(f"Prompt final : {final_prompt}")
+    current_progress = 5
 
     try:
-        # --- Animation ---
+        # === Animation ===
         if mode == 'animation':
-            print("🎞️ Mode : Animation")
+            print("Mode : Animation")
             generated_video_urls = []
             pipe_animate = load_pipeline()
             if pipe_animate is None:
@@ -657,9 +656,8 @@ def handle_post_visualization():
 
             for i in range(3):
                 seed = random.randint(0, 2**32 - 1)
-                print(f"Génération animation {i + 1}/3 avec seed {seed}...")
+                print(f"Génération animation {i + 1}/3 (seed {seed})...")
                 generator = torch.Generator(device).manual_seed(seed)
-
                 output = pipe_animate(
                     prompt=final_prompt,
                     negative_prompt="bad quality, worse quality, low resolution",
@@ -669,68 +667,74 @@ def handle_post_visualization():
                     generator=generator
                 )
                 frames = output.frames[0]
-
                 safe_prompt = ''.join(c if c.isalnum() else '_' for c in final_prompt)[:40]
                 file_name = f"anim_postviz_{safe_prompt}_{uuid.uuid4()}.gif"
                 out_path = os.path.join(OUTPUT_DIR, file_name)
                 export_to_gif(frames, out_path)
                 generated_video_urls.append(f"http://127.0.0.1:5005/{out_path}")
+                current_progress = 10 + int(((i + 1) / 3) * 80)
 
-            return jsonify({"generated_videos": generated_video_urls})
+            current_progress = 100
+            return jsonify({
+                "generated_videos": generated_video_urls,
+                "best_video": generated_video_urls[0]
+            })
 
-        # --- LoRA ---
+        # === LoRA ===
         elif lora_b64_recu:
-            print("🧠 Mode : LoRA (via cache et tri auto)")
+            print("Mode : LoRA (classement + cache + galerie)")
             from src.components.dream_scene_function.utils.cache_index import (
-                make_key, cache, save_image_to_cache, get_cached_image
+                make_key, save_image_to_cache, get_cached_image
             )
 
-            # Clé de cache unique basée sur le prompt + style + LoRA
-            key_params = {
-                "prompt": final_prompt,
-                "lora_hash": str(hash(lora_b64_recu)),
-                "use_lora": True
-            }
+            key_params = {"prompt": final_prompt, "lora_hash": str(hash(lora_b64_recu)), "use_lora": True}
+            cached_images = None if force_regen else get_cached_image(**key_params)
+            if cached_images:
+                print(f"[DISKCACHE] Images trouvées ({make_key(**key_params)})")
+                return jsonify({"generated_images": cached_images, "best_image": cached_images[0]})
 
-            cached_image = None if force_regen else get_cached_image(**key_params)
-            if cached_image:
-                print(f"[DISKCACHE] ✅ Image trouvée dans le cache (clé: {make_key(**key_params)})")
-                return jsonify({"generated_images": [cached_image]})
-
-            # Appel à la fonction de génération LoRA (celle que tu as déjà)
             from src.main import generate_text_to_image_lora
-            request_data = {
-                "safetensors": lora_b64_recu,
-                "prompt": prompt_recu,
-                "style": style_recu,
-                "force_regen": True
-            }
-            with app.test_request_context(json=request_data):
-                response = generate_text_to_image_lora()
-                json_resp = response.get_json()
-                if "generated_image" in json_resp:
-                    save_image_to_cache(json_resp["generated_image"], **key_params)
-                    return jsonify({"generated_images": [json_resp["generated_image"]]})
-                else:
-                    return jsonify(error="Erreur dans la génération LoRA interne."), 500
+            generated_images = []
 
-        # --- Img2Img ---
+            for i in range(3):
+                print(f"Génération LoRA {i + 1}/3...")
+                request_data = {"safetensors": lora_b64_recu, "prompt": prompt_recu, "style": style_recu, "force_regen": True}
+                with app.test_request_context(json=request_data):
+                    response = generate_text_to_image_lora()
+                    json_resp = response.get_json()
+                    if "generated_image" in json_resp:
+                        generated_images.append(json_resp["generated_image"])
+                current_progress = 10 + int(((i + 1) / 3) * 80)
+
+            if not generated_images:
+                return jsonify(error="Erreur lors de la génération LoRA."), 500
+
+            current_progress = 95
+            sorted_images = classify_and_sort_images(generated_images)
+            best_image = sorted_images[0][0]
+            all_images_sorted = [img for img, _ in sorted_images]
+
+            gallery_images.extend(sorted_images)
+
+            save_image_to_cache(all_images_sorted, **key_params)
+            current_progress = 100
+
+            return jsonify({"generated_images": all_images_sorted, "best_image": best_image})
+
+        # === Img2Img ===
         elif image_b64_recu:
-            print("🖼️ Mode : Img2Img")
+            print("Mode : Img2Img (classement + cache + galerie)")
             from src.components.dream_scene_function.utils.cache_index import (
-                make_key, cache, save_image_to_cache, get_cached_image
+                make_key, save_image_to_cache, get_cached_image
             )
-            key_params = {
-                "prompt": final_prompt,
-                "style": style_recu,
-                "use_img2img": True
-            }
-            cached_image = None if force_regen else get_cached_image(**key_params)
-            if cached_image:
-                print(f"[DISKCACHE] ✅ Image trouvée dans le cache (clé: {make_key(**key_params)})")
-                return jsonify({"generated_images": [cached_image]})
 
-            base64_images = []
+            key_params = {"prompt": final_prompt, "style": style_recu, "use_img2img": True}
+            cached_images = None if force_regen else get_cached_image(**key_params)
+            if cached_images:
+                print(f"[DISKCACHE] Images trouvées ({make_key(**key_params)})")
+                return jsonify({"generated_images": cached_images, "best_image": cached_images[0]})
+
+            generated_images = []
             for i in range(3):
                 print(f"Génération Img2Img {i + 1}/3...")
                 img_b64 = dream_scene_img_two_image(
@@ -740,48 +744,62 @@ def handle_post_visualization():
                     guidance_scale=1.0 + (i * 0.1)
                 )
                 if img_b64:
-                    base64_images.append(img_b64)
+                    generated_images.append(img_b64)
+                current_progress = 10 + int(((i + 1) / 3) * 80)
 
-            sorted_images = classify_and_sort_images(base64_images)
+            current_progress = 95
+            sorted_images = classify_and_sort_images(generated_images)
             best_image = sorted_images[0][0]
-            save_image_to_cache(best_image, **key_params)
-            return jsonify({"generated_images": [best_image]})
+            all_images_sorted = [img for img, _ in sorted_images]
 
-        # --- Txt2Img (défaut) ---
+            gallery_images.extend(sorted_images)
+
+            save_image_to_cache(all_images_sorted, **key_params)
+            current_progress = 100
+
+            return jsonify({"generated_images": all_images_sorted, "best_image": best_image})
+
+        # === Txt2Img ===
         else:
-            print("📝 Mode : Txt2Img")
+            print("Mode : Txt2Img (classement + cache + galerie)")
             from src.components.dream_scene_function.utils.cache_index import (
-                make_key, cache, save_image_to_cache, get_cached_image
+                make_key, save_image_to_cache, get_cached_image
             )
-            key_params = {
-                "prompt": final_prompt,
-                "style": style_recu,
-                "use_txt2img": True
-            }
 
-            cached_image = None if force_regen else get_cached_image(**key_params)
-            if cached_image:
-                print(f"[DISKCACHE] ✅ Image trouvée dans le cache (clé: {make_key(**key_params)})")
-                return jsonify({"generated_images": [cached_image]})
+            key_params = {"prompt": final_prompt, "style": style_recu, "use_txt2img": True}
+            cached_images = None if force_regen else get_cached_image(**key_params)
+            if cached_images:
+                print(f"[DISKCACHE] Images trouvées ({make_key(**key_params)})")
+                return jsonify({"generated_images": cached_images, "best_image": cached_images[0]})
 
-            base64_images = []
+            generated_images = []
             for i in range(3):
                 seed = random.randint(0, 2**32 - 1)
-                print(f"Génération Txt2Img {i + 1}/3 avec seed {seed}...")
+                print(f"Génération Txt2Img {i + 1}/3 (seed {seed})...")
                 img_b64 = dream_scene_txt_two_image(final_prompt, style_recu, seed=seed)
                 if img_b64:
-                    base64_images.append(img_b64)
+                    generated_images.append(img_b64)
+                current_progress = 10 + int(((i + 1) / 3) * 80)
 
-            sorted_images = classify_and_sort_images(base64_images)
+            current_progress = 95
+            sorted_images = classify_and_sort_images(generated_images)
             best_image = sorted_images[0][0]
-            save_image_to_cache(best_image, **key_params)
-            return jsonify({"generated_images": [best_image]})
+            all_images_sorted = [img for img, _ in sorted_images]
+
+            gallery_images.extend(sorted_images)
+
+            save_image_to_cache(all_images_sorted, **key_params)
+            current_progress = 100
+
+            return jsonify({"generated_images": all_images_sorted, "best_image": best_image})
 
     except Exception as e:
+        current_progress = 0
         print(f"Erreur majeure dans /generate/post_visualization : {e}")
         import traceback
         traceback.print_exc()
         return jsonify(error=str(e)), 500
+
 
 
 

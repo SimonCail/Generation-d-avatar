@@ -63,7 +63,7 @@ def dream_scene_inter_pos_neg(idx, scene, out_fpath):
                 import shutil
                 shutil.copy(cached_path_norm, out_fpath_norm)
         else:
-            print("⚠️  Fichier identique — copie ignorée (déjà dans le bon emplacement)")
+            print(" Fichier identique — copie ignorée (déjà dans le bon emplacement)")
         return cached_path
 
     print(" Génération d'une nouvelle interpolation pos/neg (non trouvée dans le cache)...")
