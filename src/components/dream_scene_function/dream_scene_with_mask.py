@@ -10,17 +10,30 @@ from src.components.dream_scene_function.utils.compute_mask import compute_mask_
 from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
 import src.user_consts as consts
 
+import PIL
 
-def generate_inpainted_image(prompt,style_key,image_base,mask_base,num_inference_steps=4,guidance_scale=1.0,mode="inpaint"):
-    """Génère une image par inpainting (image + mask + prompt + style) avec cache."""
+from PIL import Image
 
-    # Vérifications
-    if not isinstance(image_base, Image.Image) or not isinstance(mask_base, Image.Image):
-        raise TypeError("Les paramètres image_base et mask_base doivent être des instances PIL.Image.Image")
+
+def generate_inpainted_image(prompt, style_key, image_base, mask_base, num_inference_steps=4, guidance_scale=1.0,
+                             mode="inpaint"):
+    """
+    Generates an inpainted image based on the initial image, mask, and style.
+
+    Args:
+        prompt (str): The textual prompt to guide the inpainting.
+        init_image (PIL.Image): The initial image to inpaint.
+        mask_image (PIL.Image): The binary mask indicating regions to inpaint.
+        style (str): The style to apply during inpainting.
+
+    Returns:
+        PIL.Image: The resulting inpainted image.
+    """
 
     # Préparation du prompt
     style_description = consts.STYLES.get(style_key, style_key)
     improved_prompt = choose_best_strategy(prompt, mode=mode, input_image=image_base, mask_image=mask_base)
+
     full_prompt = f"{improved_prompt}, {style_description}"
 
     # Hashs pour le cache
@@ -62,8 +75,10 @@ def generate_inpainted_image(prompt,style_key,image_base,mask_base,num_inference
         negative_prompt="bad anatomy, deformed, ugly, disfigured, blurry",
         num_inference_steps=num_inference_steps,
         guidance_scale=guidance_scale,
+        strength=0.8,
         num_images_per_prompt=1,
     )
+
     inpainted_image = result.images[0]
 
     # Enregistre dans le cache (en base64)
@@ -72,3 +87,5 @@ def generate_inpainted_image(prompt,style_key,image_base,mask_base,num_inference
     print(" Image sauvegardée dans le cache global (inpainting).")
 
     return inpainted_image
+
+

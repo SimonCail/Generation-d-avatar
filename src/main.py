@@ -1,3 +1,6 @@
+import math
+
+import numpy as np
 from PIL import Image, ImageDraw
 from datetime import datetime
 import base64
@@ -129,6 +132,41 @@ def handle_text_to_image():
     })
 
 
+@app.route('/generate/avatar', methods=['POST'])
+def handle_avatar_generation():
+    try:
+        data = request.json
+        prompt_recu = data.get('prompt')
+        style_recu = data.get('style')
+
+        if not prompt_recu:
+            return jsonify({"error": "Le 'prompt' est manquant"}), 400
+
+        print("--- Lancement de la génération de 3 avatars ---")
+        print(f"Prompt de base : {prompt_recu}")
+
+        avatars_base64 = []
+        for i in range(3):
+            print(f"Génération de l'avatar n°{i + 1}...")
+            image_en_base64 = dream_scene_txt_two_image(prompt_recu, style_recu)
+            if image_en_base64:
+                avatars_base64.append(image_en_base64)
+
+        print(f"-> {len(avatars_base64)} avatars générés avec succès.")
+
+        if not avatars_base64:
+            return jsonify({"error": "La génération d'image a échoué pour les 3 tentatives"}), 500
+
+        return jsonify({
+            "generated_avatars": avatars_base64
+        })
+
+    except Exception as e:
+        print(f"ERREUR MAJEURE dans /generate/avatar : {e}")
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
 @app.route("/generate/inpainting", methods=["POST"])
 def inpainting():
     try:
@@ -140,20 +178,38 @@ def inpainting():
         if not image_base64:
             return jsonify({"error": "No base64 image provided"}), 400
 
+        # --- Charger l'image initiale ---
         image_bytes = base64.b64decode(image_base64)
         init_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
 
         mask_image = None
         mask_data = data.get("mask_data", None)
-        if mask_data:
-            mask_bytes = base64.b64decode(mask_data)
-            mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
-            mask_image = Image.eval(mask_image, lambda x: 255 - x)
-
         mask_prompt = data.get("mask_prompt", None)
-        if mask_prompt and not mask_image:
+
+        # === Cas 1 : masque dessiné (rouge sur le canvas) ===
+        if mask_data:
+            print("--- Mode: Masque dessiné (rouge) ---")
+            mask_bytes = base64.b64decode(mask_data)
+            mask_pil_rgb = Image.open(io.BytesIO(mask_bytes)).convert("RGB")
+
+            mask_array = np.array(mask_pil_rgb)
+            red_channel = mask_array[:, :, 0]
+            green_channel = mask_array[:, :, 1]
+            blue_channel = mask_array[:, :, 2]
+
+            # Détection des zones rouges
+            is_red_mask = (red_channel > 200) & (green_channel < 50) & (blue_channel < 50)
+
+            final_mask_array = np.zeros(red_channel.shape, dtype=np.uint8)
+            final_mask_array[is_red_mask] = 255
+            mask_image = Image.fromarray(final_mask_array, mode="L")
+
+        # === Cas 2 : masque généré automatiquement via un prompt ===
+        elif mask_prompt:
+            print(f"--- Mode: Masque automatique via prompt: '{mask_prompt}' ---")
             mask_image = generate_mask_from_prompt(mask_prompt, init_image.size)
 
+        # === Cas d'erreur : aucun masque trouvé ni généré ===
         if mask_image is None:
             return jsonify({"error": "Mask could not be created or found."}), 400
 
@@ -164,6 +220,7 @@ def inpainting():
             mask_base=mask_image,
         )
 
+        # Sauvegarde du résultat
         output_dir = 'static/outputs'
         os.makedirs(output_dir, exist_ok=True)
 
@@ -174,6 +231,9 @@ def inpainting():
         inpainted.save(output_path)
         print(f"Image sauvegardée avec succès ici : {output_path}")
 
+        print(f"✅ Image sauvegardée avec succès : {output_path}")
+
+        # Conversion en base64 pour retour JSON
         buffered_output = io.BytesIO()
         inpainted.save(buffered_output, format="PNG")
         generated_base64 = base64.b64encode(buffered_output.getvalue()).decode("utf-8")
@@ -197,10 +257,28 @@ def inpainting():
 
 
 def generate_mask_from_prompt(mask_prompt, image_size):
+    """
+    Génère un masque carré BLANC centré couvrant environ 90% de l'image.
+    IGNORE TOUJOURS le mask_prompt.
+    """
     mask = Image.new("L", image_size, color="black")
     draw = ImageDraw.Draw(mask)
     w, h = image_size
-    draw.rectangle((w//4, h//4, 3*w//4, 3*h//4), fill="white")
+
+    side_fraction = math.sqrt(0.9)
+
+    margin_fraction = (1 - side_fraction) / 2
+
+    start_x = int(w * margin_fraction)
+    start_y = int(h * margin_fraction)
+    end_x = w - start_x
+    end_y = h - start_y
+
+    print(f"    (Masque Carré ~90%) Dessin d'un grand rectangle blanc pour '{mask_prompt}'")
+    draw.rectangle(
+        (start_x, start_y, end_x, end_y),
+        fill="white"
+    )
     return mask
 
 @app.route('/generate/image_to_image', methods=['POST'])
