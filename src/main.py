@@ -34,6 +34,8 @@ OUTPUT_DIR = "static/outputs"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 current_progress = 0
+cuda_is_available = torch.cuda.is_available()
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
 def generate_text_to_image_interpolation():
@@ -204,9 +206,8 @@ def load_pipeline():
         return pipeline_cache['pipe_animate']
 
     try:
-        # Tente d'utiliser le GPU (cuda)
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-        dtype = torch.float16 if torch.cuda.is_available() else torch.float32
+
+        dtype = torch.float16 if cuda_is_available else torch.float32
 
         adapter = MotionAdapter.from_pretrained("wangfuyun/AnimateLCM", torch_dtype=dtype)
         pipe_animate = AnimateDiffPipeline.from_pretrained(
@@ -222,10 +223,19 @@ def load_pipeline():
                                        adapter_name="lcm-lora")
         pipe_animate.set_adapters(["lcm-lora"], [0.8])
 
+        try:
+            pipe_animate.enable_xformers_memory_efficient_attention()
+        except Exception as e:
+            print(f"Xformers non disponible : {e}")
+
         # Optimisations pour la mémoire (utilisent 'accelerate' - résout votre problème initial)
+        pipe_animate.enable_attention_slicing()
         pipe_animate.enable_vae_slicing()
-        pipe_animate.enable_model_cpu_offload()
-        pipe_animate.to(device)
+
+        if cuda_is_available:
+            pipe_animate.enable_model_cpu_offload()
+        else:
+            pipe_animate.to("cpu")
 
         # Met le modèle en cache
         pipeline_cache['pipe_animate'] = pipe_animate
@@ -351,7 +361,7 @@ def text_to_animation():
         num_frames=16,
         guidance_scale=2.0,
         num_inference_steps=6,
-        generator=torch.Generator("cuda").manual_seed(0), # cuda ou cpu
+        generator=torch.Generator(device).manual_seed(0), # device = cuda ou cpu
     )
     frames = output.frames[0]
 
