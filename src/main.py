@@ -3,12 +3,15 @@ from datetime import datetime
 import base64
 import io
 import os
+import uuid
 import torch
 from diskcache import Cache
 
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
 from diffusers.utils import export_to_gif
 
+from src.components.add_metadata import ajouter_metadonnee
+from src.components.add_watermark import ajouter_filigrane_gif
 from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
 
 import src.user_consts as consts
@@ -34,6 +37,8 @@ OUTPUT_DIR = "static/outputs"
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 current_progress = 0
+cuda_is_available = torch.cuda.is_available()
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 # Chemin du cache (même que celui utilisé ailleurs)
@@ -229,9 +234,8 @@ def load_pipeline():
         return pipeline_cache['pipe_animate']
 
     try:
-        # Tente d'utiliser le GPU (cuda)
-        device = "cpu"
-        dtype = torch.float32
+
+        dtype = torch.float16 if cuda_is_available else torch.float32
 
         adapter = MotionAdapter.from_pretrained("wangfuyun/AnimateLCM", torch_dtype=dtype)
         pipe_animate = AnimateDiffPipeline.from_pretrained(
@@ -247,9 +251,19 @@ def load_pipeline():
                                        adapter_name="lcm-lora")
         pipe_animate.set_adapters(["lcm-lora"], [0.8])
 
+        try:
+            pipe_animate.enable_xformers_memory_efficient_attention()
+        except Exception as e:
+            print(f"Xformers non disponible : {e}")
+
         # Optimisations pour la mémoire (utilisent 'accelerate' - résout votre problème initial)
+        pipe_animate.enable_attention_slicing()
         pipe_animate.enable_vae_slicing()
-        pipe_animate.enable_model_cpu_offload()
+
+        if cuda_is_available:
+            pipe_animate.enable_model_cpu_offload()
+        else:
+            pipe_animate.to("cpu")
 
         # Met le modèle en cache
         pipeline_cache['pipe_animate'] = pipe_animate
@@ -382,26 +396,17 @@ def text_to_animation():
     prompt = data.get('prompt', '')
     style = data.get('style', '')
 
-    from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
-
     pipe_animate = load_pipeline()
-
-    print("😱 pipeline good")
-
-    #choose_best_strategy(prompt, mode="animation", pipeline_animation=pipe_animate)
-
-    print("😱 prompt after strategy", prompt)
-
     if style != '':
         prompt = f"{prompt}, {consts.STYLES.get(style, '')}"
-    print(prompt)
+
     output = pipe_animate(
         prompt= prompt,
         negative_prompt="bad quality, worse quality, low resolution",
         num_frames=16,
         guidance_scale=2.0,
         num_inference_steps=6,
-        generator=torch.Generator("cpu").manual_seed(0), # cuda ou cpu
+        generator=torch.Generator(device).manual_seed(0), # device = cuda ou cpu
     )
     frames = output.frames[0]
 
@@ -410,7 +415,12 @@ def text_to_animation():
     file_name = f"animatelcm_{safe_prompt}.gif"
     out_path = os.path.join(OUTPUT_DIR, file_name)
     export_to_gif(frames, out_path)
-
+    ajouter_filigrane_gif(out_path)
+    metadonnees = (f"Prompt : {prompt}, "
+                   f"Negative prompt: bad quality, worse quality, low resolution, "
+                   f"Steps: 6, Frames: 16, Sampler: LCMScheduler, CFG scale: 2.0, "
+                   f"Seed: 0, Size: 512x512, Model: emilianJR/epiCRealism with wangfuyun/AnimateLCM")
+    ajouter_metadonnee(out_path, metadonnees)
     generated_video_url = f"http://127.0.0.1:5005/{out_path}"
 
     # 7. Retour de l'animation encodée en JSON
