@@ -5,7 +5,7 @@ import torch
 PROMPTIST_MODEL = "microsoft/Phi-3-mini-4k-instruct"
 
 # Init rapide
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+device = torch.device("cpu")#"cuda" if torch.cuda.is_available() else "cpu")
 tokenizer = AutoTokenizer.from_pretrained(PROMPTIST_MODEL)
 model = AutoModelForCausalLM.from_pretrained(PROMPTIST_MODEL, torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32)
 model.to(device)
