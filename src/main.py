@@ -73,7 +73,6 @@ def make_callback(total_steps, progress_start=0, progress_end=100):
     return callback
 
 
-# --- Helpeur de Masque (Inchangé) ---
 def generate_mask_from_prompt(mask_prompt, image_size):
     mask = Image.new("L", image_size, color="black")
     draw = ImageDraw.Draw(mask)
@@ -82,10 +81,8 @@ def generate_mask_from_prompt(mask_prompt, image_size):
     return mask
 
 
-# --- Route Interpolation (Inchangée) ---
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
 def generate_text_to_image_interpolation():
-    # (Code inchangé)
     data = request.get_json(force=True)
     prompt = data.get("prompt", "")
     style = data.get("style", "")
@@ -133,22 +130,30 @@ def handle_text_to_image():
     data = request.get_json(force=True)
     prompt_recu = data.get("prompt")
     style_recu = data.get("style")
+
     if not prompt_recu:
         return jsonify({"error": "Le champ 'prompt' est manquant dans la requête"}), 400
     print(f"Prompt : {prompt_recu} | Style : {style_recu}")
+
     base64_images_list = []
     num_images_to_generate = 4
+
     for i in range(num_images_to_generate):
         seed = random.randint(0, 2 ** 32 - 1)
         print(f" Génération image {i + 1}/{num_images_to_generate} avec seed {seed}...")
         try:
+
             image_b64 = dream_scene_txt_two_image(prompt_recu, style_recu, seed=seed)
+
             if not image_b64:
                 raise ValueError("Image non générée (None)")
+
             base64_images_list.append(image_b64)
+
         except Exception as e:
             print(f" Erreur génération image {i + 1}: {e}")
             return jsonify({"error": f"Erreur génération image {i + 1}: {str(e)}"}), 500
+
         current_progress = 10 + int(((i + 1) / num_images_to_generate) * 80)
         print(f"Progression: {current_progress}%")
     print(" Génération Txt2Img terminée. Classement des images...")
@@ -157,18 +162,18 @@ def handle_text_to_image():
         sorted_scored_images = classify_and_sort_images(base64_images_list)
         gallery_images.extend(sorted_scored_images)
         best_image_b64 = sorted_scored_images[0][0]
+
     except Exception as e:
         print(f" Erreur lors du classement des images : {e}")
         best_image_b64 = base64_images_list[0]
         gallery_images.extend([(img_b64, 0.0) for img_b64 in base64_images_list])
+
     current_progress = 100
     print(" Processus terminé avec succès.")
     return jsonify({
         "generated_image": best_image_b64
     })
 
-
-# --- Route Inpainting (MODIFIÉE) ---
 @app.route("/generate/inpainting", methods=["POST"])
 def inpainting():
     global current_progress
@@ -183,7 +188,6 @@ def inpainting():
         if not image_base64:
             return jsonify({"error": "No base64 image provided"}), 400
 
-        # Décoder l'image et le masque UNE SEULE FOIS
         image_bytes = base64.b64decode(image_base64)
         init_image = Image.open(io.BytesIO(image_bytes)).convert("RGB")
 
@@ -193,6 +197,7 @@ def inpainting():
             mask_bytes = base64.b64decode(mask_data)
             mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
             mask_image = Image.eval(mask_image, lambda x: 255 - x)
+
         mask_prompt = data.get("mask_prompt", None)
         if mask_prompt and not mask_image:
             mask_image = generate_mask_from_prompt(mask_prompt, init_image.size)
@@ -205,17 +210,15 @@ def inpainting():
         current_progress = 10
 
         for i in range(num_images_to_generate):
-            # "Hack" pour casser le cache : modifier légèrement le guidance scale
-            g_scale = 1.0 + (i * 0.01)  # 1.0, 1.01, 1.02, 1.03
+            g_scale = 1.0 + (i * 0.01)
             print(f"Génération inpainting {i + 1}/{num_images_to_generate} (Guidance: {g_scale})...")
 
-            # Utilisation du helper demandé
             inpainted_pil_image = generate_inpainted_image(
                 prompt=prompt,
                 style_key=style,
                 image_base=init_image,
                 mask_base=mask_image,
-                guidance_scale=g_scale  # <-- "Hack" pour casser le cache
+                guidance_scale=g_scale
             )
 
             # Convertir l'image PIL en base64
@@ -255,7 +258,6 @@ def inpainting():
         return jsonify({"error": str(e)}), 500
 
 
-# --- Route Img2Img (MODIFIÉE) ---
 @app.route('/generate/image_to_image', methods=['POST'])
 def handle_image_to_image():
     global current_progress
@@ -275,17 +277,15 @@ def handle_image_to_image():
     current_progress = 10
 
     for i in range(num_images_to_generate):
-        # "Hack" pour casser le cache : modifier légèrement le guidance scale
-        g_scale = 0.0 + (i * 0.01)  # 0.0, 0.01, 0.02, 0.03
+        g_scale = 0.0 + (i * 0.01)
         print(f"Génération img2img {i + 1}/{num_images_to_generate} (Guidance: {g_scale})...")
 
         try:
-            # Utilisation du helper demandé
             image_b64 = dream_scene_img_two_image(
                 prompt=prompt_recu,
                 style_key=style_recu,
                 image_base64=image_b64_recu,
-                guidance_scale=g_scale  # <-- "Hack" pour casser le cache
+                guidance_scale=g_scale
             )
 
             if not image_b64:
@@ -293,7 +293,6 @@ def handle_image_to_image():
 
             base64_images_list.append(image_b64)
 
-            # Mettre à jour la progression (par paliers)
             current_progress = 10 + int(((i + 1) / num_images_to_generate) * 80)
             print(f"Progrès: {current_progress}%")
 
@@ -312,14 +311,13 @@ def handle_image_to_image():
         "generated_image": best_image_b64
     })
 
-
-# --- Route LoRA (Inchangée, utilise la logique de mainPrincipal) ---
 @app.route('/generate/text_to_image_lora', methods=['POST'])
 def generate_text_to_image_lora():
     global current_progress
     current_progress = 0
     lora_temp_path = f"temp_lora_{uuid.uuid4()}.safetensors"
     model = LCMTextToImage()
+
     try:
         data = request.get_json()
         if not data:
@@ -327,6 +325,7 @@ def generate_text_to_image_lora():
         safetensors_b64 = data.get('safetensors')
         prompt = data.get('prompt')
         style_key = data.get('style')
+
         if not all([safetensors_b64, prompt]):
             return jsonify(error="Champs manquants: 'safetensors' ou 'prompt' requis"), 400
 
@@ -374,9 +373,6 @@ def generate_text_to_image_lora():
 
         for i in range(num_images_to_generate):
             print(f"Génération image LoRA {i + 1}/{num_images_to_generate}...")
-            # Ici aussi, on devrait idéalement passer un seed, mais
-            # l'implémentation de LCMTextToImage ne le facilite pas.
-            # On espère que l'exécution sans seed est stochastique.
             images = model.generate(lcm_diffusion_setting=settings)
             generated_image = images[0]
 
@@ -413,7 +409,6 @@ def generate_text_to_image_lora():
                 print(f"Erreur lors de la suppression du fichier temp: {e}")
 
 
-# --- Helpeur Pipeline AnimateLCM (Inchangé) ---
 def load_pipeline():
     if 'pipe_animate' in pipeline_cache:
         return pipeline_cache['pipe_animate']
@@ -490,7 +485,6 @@ def text_to_animation():
     })
 
 
-# --- Routes Statiques et de Progression (Inchangées) ---
 @app.route('/static/outputs/<path:filename>')
 def serve_generated_video(filename):
     file_path = os.path.join(OUTPUT_DIR, filename)
