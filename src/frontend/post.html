@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Post Visualization</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+        .loader {
+            border: 8px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 8px solid #fbbf24;
+            width: 60px;
+            height: 60px;
+            animation: spin 2s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .thumbnail-gallery img {
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: border-color 0.3s;
+        }
+        .thumbnail-gallery img:hover, .thumbnail-gallery img.selected {
+            border-color: #fbbf24;
+        }
+    </style>
+</head>
+
+<body class="bg-yellow-50 p-8">
+
+<div class="container mx-auto bg-white border p-6 rounded-lg shadow-lg max-w-2xl">
+
+    <h2 class="text-2xl font-bold mb-4 text-center text-yellow-800">Post Visualization Generator</h2>
+    <p class="text-center text-gray-500 mb-6">Generate image variations or an animation for your social media post.</p>
+
+    <form id="postviz-form" class="space-y-4">
+        
+        <div>
+            <label for="generation-mode-postviz" class="block text-gray-700 font-semibold">Generation Type:</label>
+            <select id="generation-mode-postviz" name="postviz_mode" class="w-full p-2 border border-gray-300 rounded mt-1" onchange="updatePostVizUI()">
+                <option value="text" selected>Prompt Only (3 Images)</option>
+                <option value="image">Prompt + Image (3 Images)</option>
+                <option value="lora">Prompt + LoRA (3 Images)</option>
+                <option value="animation">Text-to-Animation (3 GIFs)</option>
+            </select>
+        </div>
+
+        <div>
+            <label for="prompt_postviz" class="block text-gray-700 font-semibold">Post Content (Prompt):</label>
+            <textarea id="prompt_postviz" name="prompt" class="w-full p-2 border border-gray-300 rounded mt-1" rows="5" placeholder="Enter the post text here..."></textarea>
+        </div>
+        <div id="postviz_image_upload_section" class="hidden">
+            <label for="image_file_postviz" class="block text-gray-700 font-semibold">Upload Image:</label>
+            <input type="file" id="image_file_postviz" name="image_file_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" accept="image/*">
+        </div>
+        
+        <div id="postviz_lora_upload_section" class="hidden">
+            <label for="lora_file_postviz" class="block text-gray-700 font-semibold">Upload LoRA file (.safetensors):</label>
+            <input type="file" id="lora_file_postviz" name="lora_file_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" accept='.safetensors'>
+        </div>
+        <div id="postviz_lora_placeholder_section" class="hidden">
+            <label for="lora_placeholder_postviz" class="block text-gray-700 font-semibold">LoRA Placeholder (optional):</label>
+            <input type="text" id="lora_placeholder_postviz" name="lora_placeholder_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" placeholder="Ex: sks_person, a_style...">
+        </div>
+        
+        <div>
+            <label for="style_postviz" class="block text-gray-700 font-semibold">Style (optional):</label>
+            <select id="style_postviz" name="style" class="w-full p-2 border border-gray-300 rounded mt-1">
+                <option value="">Select a style</option>
+                <option value="anime">Anime</option>
+                <option value="pixel_art">Pixel Art</option>
+                <option value="watercolor">Watercolor</option>
+                <option value="cyberpunk">Cyberpunk</option>
+                <option value="fantasy">Fantasy</option>
+                <option value="surrealism">Surrealism</option>
+                <option value="steampunk">Steampunk</option>
+                <option value="comic_book">Comic Book</option>
+                <option value="impressionism">Impressionism</option>
+                <option value="minimalism">Minimalism</option>
+            </select>
+        </div>
+        <div class="flex justify-end pt-4">
+            <button id="submit-button_postviz" type="submit" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold px-6 py-2 rounded">Generate Visualization</button>
+        </div>
+    </form>
+    
+    <div id="loader_postviz" class="loader mx-auto my-4 hidden"></div>
+
+    <div id="output_video" class="mt-8 hidden">
+        <div id="results_video" class="hidden">
+            <h3 class="text-xl font-semibold text-center">Your Animations! Select your favorite.</h3>
+            
+            <div class="mt-4 text-center">
+                <img id="main_gif" class="max-w-full lg:max-w-lg h-auto mx-auto rounded-lg shadow-md" alt="Animation sélectionnée">
+            </div>
+            
+            <div id="user-actions-video" class="flex justify-center items-center space-x-4 mt-4">
+                <a id="download-button-gif" href="#" download="animation.gif" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Download GIF</a>
+            </div>
+
+            <div id="video_thumbnails" class="thumbnail-gallery flex justify-center gap-4 mt-6 flex-wrap">
+            </div>
+        </div>
+    </div>
+
+    <div id="output_postviz" class="mt-8 hidden">
+        <div id="results_postviz" class="hidden">
+            <h3 class="text-xl font-semibold text-center">Your Visualizations! Select your favorite.</h3>
+            
+            <div class="mt-4 text-center">
+                <img id="main_postviz_image" class="max-w-full lg:max-w-lg h-auto mx-auto rounded-lg shadow-md" alt="Selected Visualization">
+            </div>
+            
+            <div id="user-actions-postviz" class="flex justify-center items-center space-x-4 mt-4">
+                <button id="modify-button-postviz" class="bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded">Modify</button>
+                <a id="download-button-postviz" href="#" download="visualization.png" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Download</a>
+            </div>
+
+            <div id="postviz_thumbnails" class="thumbnail-gallery flex justify-center gap-4 mt-6 flex-wrap">
+            </div>
+        </div>
+    </div>
+
+    <div id="modification_section_postviz" class="mt-8 p-4 border-t-2 border-gray-200 hidden">
+         <h3 class="text-xl font-semibold text-center mb-4">Modify Image</h3>
+         <div class="space-y-4 max-w-lg mx-auto">
+            <div>
+                <label for="mask_prompt_postviz" class="block text-gray-700 font-semibold">1. Area to modify (for mask):</label>
+                <input type="text" id="mask_prompt_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" placeholder="Ex: the hat, the eyes, the left cheek...">
+            </div>
+            <div>
+                <label for="inpainting_prompt_postviz" class="block text-gray-700 font-semibold">2. New element to generate in this area:</label>
+                <input type="text" id="inpainting_prompt_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" placeholder="Ex: a pirate hat, glowing blue eyes, a scar...">
+            </div>
+            <button id="submit_modification_postviz" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded">Validate Modification</button>
+        </div>
+         <div id="final_image_container_postviz" class="mt-4 text-center hidden">
+            <h4 class="font-semibold">Modified Image:</h4>
+            <img id="final_postviz_image" class="mt-2 max-w-full lg:max-w-md h-auto mx-auto rounded-lg shadow-md" alt="Final Image">
+            
+            <div class="flex justify-center items-center space-x-4 mt-4">
+                <button id="confirm_modification_postviz" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Valider la modification</button>
+                <button id="cancel_modification_postviz" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded">Annuler</button>
+            </div>
+         </div>
+    </div>
+</div>
+
+<script>
+    function updatePostVizUI() {
+        const mode = document.getElementById('generation-mode-postviz').value;
+        const imageUploadSection = document.getElementById('postviz_image_upload_section');
+        const loraUploadSection = document.getElementById('postviz_lora_upload_section');
+        const loraPlaceholderSection = document.getElementById('postviz_lora_placeholder_section');
+
+        imageUploadSection.classList.toggle('hidden', mode !== 'image');
+        loraUploadSection.classList.toggle('hidden', mode !== 'lora');
+        loraPlaceholderSection.classList.toggle('hidden', mode !== 'lora');
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const postvizForm = document.getElementById('postviz-form');
+        const submitButtonPostviz = document.getElementById('submit-button_postviz');
+        
+        const modeSelector = document.getElementById('generation-mode-postviz');
+        
+        const promptPostviz = document.getElementById('prompt_postviz');
+        const stylePostviz = document.getElementById('style_postviz');
+        const imageFilePostviz = document.getElementById('image_file_postviz');
+        const loraFilePostviz = document.getElementById('lora_file_postviz');
+        const loraPlaceholderPostviz = document.getElementById('lora_placeholder_postviz');
+
+        const loaderPostviz = document.getElementById('loader_postviz');
+
+        const outputPostviz = document.getElementById('output_postviz');
+        const resultsPostviz = document.getElementById('results_postviz');
+        const mainPostvizImage = document.getElementById('main_postviz_image');
+        const thumbnailsContainerPostviz = document.getElementById('postviz_thumbnails');
+        const modifyButtonPostviz = document.getElementById('modify-button-postviz');
+        const downloadButtonPostviz = document.getElementById('download-button-postviz');
+
+        const outputVideo = document.getElementById('output_video');
+        const resultsVideo = document.getElementById('results_video');
+        const mainGif = document.getElementById('main_gif');
+        const downloadGifBtn = document.getElementById('download-button-gif');
+        const videoThumbnailsContainer = document.getElementById('video_thumbnails');
+
+        const modificationSectionPostviz = document.getElementById('modification_section_postviz');
+        const submitModificationButtonPostviz = document.getElementById('submit_modification_postviz');
+        const finalImageContainerPostviz = document.getElementById('final_image_container_postviz');
+        const finalPostvizImage = document.getElementById('final_postviz_image');
+        const confirmModificationBtn = document.getElementById('confirm_modification_postviz');
+        const cancelModificationBtn = document.getElementById('cancel_modification_postviz');
+
+        postvizForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await handleGeneration();
+        });
+
+        modifyButtonPostviz.addEventListener('click', () => {
+            modificationSectionPostviz.classList.toggle('hidden');
+            finalImageContainerPostviz.classList.add('hidden'); 
+        });
+
+        submitModificationButtonPostviz.addEventListener('click', async () => {
+            await modifyImage();
+        });
+
+        confirmModificationBtn.addEventListener('click', () => {
+            const modifiedImageUrl = finalPostvizImage.src; // Ceci est un DataURL complet
+            updateMainImage(modifiedImageUrl.split(',')[1]); // Met à jour l'image principale
+            
+            const selectedThumb = document.querySelector('#postviz_thumbnails img.selected');
+            if (selectedThumb) {
+                selectedThumb.src = modifiedImageUrl; // Met à jour l'apparence de la miniature
+            }
+            modificationSectionPostviz.classList.add('hidden');
+            finalImageContainerPostviz.classList.add('hidden');
+        });
+
+        cancelModificationBtn.addEventListener('click', () => {
+            modificationSectionPostviz.classList.add('hidden');
+            finalImageContainerPostviz.classList.add('hidden');
+        });
+
+        async function handleGeneration() {
+            submitButtonPostviz.disabled = true;
+            outputPostviz.classList.add('hidden');
+            resultsPostviz.classList.add('hidden');
+            outputVideo.classList.add('hidden');
+            resultsVideo.classList.add('hidden');
+            modificationSectionPostviz.classList.add('hidden');
+            loaderPostviz.classList.remove('hidden');
+            loaderPostviz.style.display = 'block';
+
+            const mode = modeSelector.value;
+            
+            const placeholder = loraPlaceholderPostviz.value;
+            let finalPrompt = promptPostviz.value;
+            if (mode === 'lora' && placeholder.trim() !== '') {
+                finalPrompt = `${placeholder.trim()}, ${finalPrompt}`;
+            }
+
+            const requestBody = {
+                prompt: finalPrompt,
+                style: stylePostviz.value,
+                mode: mode 
+            };
+
+            const url = 'http://127.0.0.1:5005/generate/post_visualization';
+
+            try {
+                if (mode === 'image') {
+                    if (!imageFilePostviz.files[0]) throw new Error("Please select an image file for Image-to-Image mode.");
+                    requestBody.image_base64 = await toBase64(imageFilePostviz.files[0]);
+                } else if (mode === 'lora') {
+                    if (!loraFilePostviz.files[0]) throw new Error("Please select a .safetensors file for LoRA mode.");
+                    requestBody.lora_base64 = await toBase64(loraFilePostviz.files[0]);
+                }
+
+                if (!requestBody.prompt) {
+                     throw new Error("Post Content (Prompt) cannot be empty.");
+                }
+
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                });
+
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || 'Server error during generation.');
+                }
+
+                if (data.generated_images) {
+                    displayImageResults(data.generated_images);
+                } else if (data.generated_videos) {
+                    displayVideoResults(data.generated_videos);
+                } else {
+                    throw new Error("Réponse inconnue du serveur.");
+                }
+
+            } catch (error) {
+                alert(`Generation Error: ${error.message}`);
+                loaderPostviz.style.display = 'none'; 
+            } finally {
+                submitButtonPostviz.disabled = false;
+            }
+        }
+
+        async function modifyImage() {
+            const maskPrompt = document.getElementById('mask_prompt_postviz').value;
+            const inpaintingPrompt = document.getElementById('inpainting_prompt_postviz').value;
+
+            if (!maskPrompt.trim() || !inpaintingPrompt.trim()) {
+                alert("Please fill in both the area and the new element fields.");
+                return;
+            }
+
+            loaderPostviz.style.display = 'block'; 
+            submitModificationButtonPostviz.disabled = true;
+
+            const currentImageBase64 = mainPostvizImage.src.split(',')[1];
+            const originalStyle = stylePostviz.value; 
+
+            const requestBody = {
+                image_base64: currentImageBase64,
+                prompt: inpaintingPrompt,
+                mask_prompt: maskPrompt, 
+                style: originalStyle
+            };
+
+            try {
+                const response = await fetch('http://127.0.0.1:5005/generate/inpainting', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                });
+
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || 'Error during modification.');
+                }
+
+                finalPostvizImage.src = `data:image/png;base64,${data.generated_image}`;
+                finalImageContainerPostviz.classList.remove('hidden');
+
+            } catch (error) {
+                alert('Modification Error: ' + error.message);
+            } finally {
+                loaderPostviz.style.display = 'none';
+                submitModificationButtonPostviz.disabled = false;
+            }
+        }
+
+
+        // --- FONCTIONS UTILITAIRES ---
+
+        // Affiche la galerie d'IMAGES
+        function displayImageResults(images) {
+            if (!images || images.length === 0) {
+                alert("The server did not return any images.");
+                loaderPostviz.style.display = 'none';
+                return;
+            }
+
+            loaderPostviz.style.display = 'none';
+            outputPostviz.classList.remove('hidden'); 
+            resultsPostviz.classList.remove('hidden');
+            
+            updateMainImage(images[0]); 
+
+            thumbnailsContainerPostviz.innerHTML = ''; 
+            images.forEach((imgBase64, index) => {
+                const thumb = document.createElement('img');
+                thumb.src = `data:image/png;base64,${imgBase64}`;
+                thumb.className = 'w-24 h-24 object-cover rounded shadow';
+                
+                if (index === 0) thumb.classList.add('selected'); 
+
+                // --- MODIFICATION ICI ---
+                // Au lieu de garder 'imgBase64' en mémoire, on lit le 'src' de la miniature cliquée
+                thumb.addEventListener('click', (e) => {
+                    const clickedThumb = e.currentTarget;
+                    const dataUrl = clickedThumb.src; // "data:image/png;base64,..."
+                    const newBase64Data = dataUrl.split(',')[1];
+                    
+                    updateMainImage(newBase64Data); // Utilise la donnée actuelle
+                    
+                    document.querySelectorAll('#postviz_thumbnails img').forEach(i => i.classList.remove('selected'));
+                    clickedThumb.classList.add('selected');
+                });
+                thumbnailsContainerPostviz.appendChild(thumb);
+            });
+        }
+
+        // Affiche la galerie de GIFS
+        function displayVideoResults(videoUrls) {
+            if (!videoUrls || videoUrls.length === 0) {
+                alert("The server did not return any animations.");
+                loaderPostviz.style.display = 'none';
+                return;
+            }
+
+            loaderPostviz.style.display = 'none';
+            outputVideo.classList.remove('hidden'); 
+            resultsVideo.classList.remove('hidden');
+            
+            updateMainGif(videoUrls[0]); 
+
+            videoThumbnailsContainer.innerHTML = ''; 
+            videoUrls.forEach((url, index) => {
+                const thumb = document.createElement('img'); 
+                thumb.src = url;
+                thumb.className = 'w-24 h-24 object-cover rounded shadow';
+                
+                if (index === 0) thumb.classList.add('selected'); 
+
+                // --- MODIFICATION ICI ---
+                // Même correctif pour les GIFs
+                thumb.addEventListener('click', (e) => {
+                    const clickedThumb = e.currentTarget;
+                    const newGifUrl = clickedThumb.src; // Lit l'URL actuelle du 'src'
+                    
+                    updateMainGif(newGifUrl); // Utilise l'URL actuelle
+                    
+                    document.querySelectorAll('#video_thumbnails img').forEach(i => i.classList.remove('selected'));
+                    clickedThumb.classList.add('selected');
+                });
+                videoThumbnailsContainer.appendChild(thumb);
+            });
+        }
+
+        // Met à jour l'image principale (pour les images)
+        function updateMainImage(base64Data) {
+            const imageUrl = `data:image/png;base64,${base64Data}`;
+            mainPostvizImage.src = imageUrl;
+            downloadButtonPostviz.href = imageUrl;
+        }
+
+        // Met à jour l'image principale (pour les GIFs)
+        function updateMainGif(url) {
+            mainGif.src = url;
+            downloadGifBtn.href = url;
+        }
+
+        // Convertit un fichier en Base64
+        const toBase64 = file => new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = () => resolve(reader.result.split(',')[1]); 
+            reader.onerror = error => reject(error);
+        });
+
+    });
+</script>
+
+</body>
+</html>
