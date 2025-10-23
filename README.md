@@ -1,71 +1,113 @@
-# Studytracks: Animation des chansons pédagogiques
+# 🧠 Générateur d’avatars et de visuels IA
 
-* Etudiant 1 [todo@ens.univ-artois.fr](mailto:todo@ens.univ-artois.fr)
-* Etudiant 2 [todo@univ-artois.fr](mailto:todo@ens.univ-artois.fr)
-* Etudiant 3 [todo@univ-artois.fr](mailto:todo@ens.univ-artois.fr)
-
-
-## Description
-
-Dans ce projet, on vous demande de générer un video/animation à partir d'une chanson pédagogique de Studytracks. Vous allez vous baser sur les TP précédents pour faire cette tâche.
-
-## Data
-
-2 chansons en format mp4 sont fournies dans le dosser `in`. Il est préférable d'utiliser leurs versions courtes pour le dévéloppement du projet.
-
-https://studytracks.fr
-- https://studytracks.fr/wp-content/uploads/2022/09/NAPOLEON_1er.mp4
-- https://studytracks.fr/wp-content/uploads/2022/09/Le-brésil.mp4
-
-## Tâches à réaliser
-
-Les tâches sont décrites [ici](https://docs.google.com/document/d/1V-sZJSS8pqvRogIQ3hQXMIvxJNwvb0Low2rXHLCxv58/edit?usp=sharing).
+# 👨‍💻 Equipe
+- Cornet Benjamin
+- Morel Mathias
+- Andries Jules
+- Caillieret Simon
+- Markwitz Clement 
+- Zawadzki Alwin
 
 
+## 🎯 Objectif du projet
+Ce projet a pour but de **générer automatiquement des avatars et des visuels de posts** à partir de simples descriptions textuelles ou d’images, en exploitant plusieurs techniques de génération d’images par IA.
+Il intègre plusieurs pipelines de génération :
+
+- 📝 ***Text-to-Image (Txt2Img)*** - génération d’images à partir d’un prompt textuel
+
+- 🖼️ ***Image-to-Image (Img2Img)*** - transformation d’une image existante
+
+- 🎭 ***Inpainting*** - remplissage ou modification ciblée d’une image
+
+- 🧠 ***LoRA*** - adaptation fine du modèle avec des styles ou thèmes spécifiques
+
+- 🎞️ ***Animation (AnimateDiff)*** - création de petites animations cohérentes à partir d’un prompt
+
+Le système évalue ensuite les images générées selon leur qualité esthétique *(netteté, contraste, composition)* et conserve les meilleures pour l’affichage ou la galerie.
 
 
-## Structure du projet
+## 🧩 Fonctionnalités principales
 
-* Dossier `in`: Il contient quelques vidéos, à partir desquels la tâche sera effectuée.
+TODO TRUC A RAJOUTER
 
-* Dossier `out`: Il contient les résultats que produit le fichier `src/main.py`
+| Objectif                       | Description                                                                                   |
+|---------------------------------|----------------------------------------------------------------------------------------------|
+| 🧑‍🎨 Génération d’avatars       | Créer des avatars réalistes à partir d’un texte ou d’une image de référence.                 |
+| 🖋️ Génération de visuels de posts| Produire automatiquement des images pour illustrer des publications textuelles.              |
+| ⚙️ Prompt Engineering           | Améliorer automatiquement les prompts utilisateurs pour obtenir des rendus plus détaillés, cinématiques et cohérents. |
+| 🧠 Mode LoRA                    | Appliquer des styles personnalisés grâce à des modèles légers (Low-Rank Adaptation).         |
+| 🎬 Animation                    | Générer de courtes animations cohérentes à partir d’un prompt texte.                        |
+| 🪣 Caching intelligent          | Utiliser un cache disque (DiskCache) pour éviter la régénération d’images déjà produites.   |
+| 💎 Classement         | Évaluer et trier les images générées selon leur netteté, contraste et composition.           |
+| 🌐 Interface web intuitive      | Permettre à l’utilisateur d’interagir avec le générateur via une interface HTML simple et claire. |
+| 🐳 Déploiement Dockerisé        | Fournir un déploiement complet (frontend + backend) via Docker Compose et CI/CD GitLab.      |
 
-* Dossier `lib`: Il contient une partie du code source du projet [`fastsdcpu`](https://github.com/rupeshs/fastsdcpu).
-* Dossier `src`: 
-  * Dossier `components`: Il contient le code principale du projet. Le code de chaque nouvelle fonctionnalité sera ajouté ici.
-  * Dossier `test`: Il contient trois scripts python pour tester les pipelines `text2img`, `img2img` et `inpainting` en se basant sur le code du projet `fastsdcpu `.
+## 🏗️ Structure du projet
+
+````text
+projet_sae_s5/
+│
+├── docker-compose.yml           # Déploiement multi-conteneurs (frontend + backend)
+├── requirements.txt             # Dépendances Python
+├── src/
+│   ├── main.py                  # Point d’entrée du backend FastAPI
+│   ├── frontend/                # Frontend statique (pages HTML)
+│   │   ├── avatar-creator.html
+│   │   └── post.html
+│   │
+│   └── components/              # Modules de génération et classification
+│       ├── dream_scene_function/
+│       └── utils/
+│
+└── static/                      # Images et animations générées
+````
+
+## ⚙️ Installation locale
+
+### 1️⃣ Cloner le projet
+
+```bash
+git clone https://gitlab.univ-artois.fr/votre-projet.git
+cd projet_sae_s5
+```
+
+### 2️⃣ Installer les dépendances
+
+````bash
+./install.bat  # Sous Windows
+./install.sh  # Sous Linux/Mac
+````
+
+### 🐳 Déploiement Docker
+
+Un déploiement complet (frontend + backend) est fourni via Docker Compose.
+
+```bash
+docker-compose up
+```
+
+- Frontend : http://localhost
+- Backend API : http://localhost:8000
 
 
+## 🤖 Technologies utilisées
 
-## Installation
+| Composant              | Technologie                              |
+|------------------------|------------------------------------------|
+| 🧩 Backend             | Flask (Python)                           |
+| 🎨 Génération IA       | Stable Diffusion, LCM, AnimateDiff, LoRA |
+| 🧠 Prompt Engineering  | Microsoft Phi-3 Mini 4K Instruct         |
+| 🗃️ Cache              | DiskCache                                |
+| 🌐 Frontend            | HTML / CSS / JS + Nginx                  |
+| 🐳 Déploiement         | Docker & Docker Compose                  |
+| ⚡ CI/CD               | GitLab + Kaniko + Nomad                  |
 
-* Install Python (tested with Python 3.10.18)
+## 🚀 Pipeline CI/CD
 
-* Install Python dependencies using the following command:
+Le projet est automatisé via un pipeline GitLab CI/CD :
 
-  ```
-  pip install -r requirements.txt
+- Build des images Docker (frontend et backend) via Kaniko
 
-  ```
+- Push sur le registre reg.chez-wam.info
 
-* Il faut installer également `ffmpeg` dans le système, comme indiqué ici: https://pypi.org/project/openai-whisper/
-
-* Télécharger le projet depuis Moodle.
-
-* Mettre à jour la variable `PROJECT_PATH` dans le fichier `src/user_consts.py` pour indique le chemin vers le projet dans votre local (e.g. `/home/USER/code`).
-
-* Finalement, add the main folder absolute path into `PYTHONPATH`:
-
-  ```
-  export PYTHONPATH="$PWD"
-
-  ```
-
-
-## Execution ?
-
-* Go to the main folder (e.g. `/home/USER/Studytracks `).
-
-* Run the file `src/main.py`.
-
-
+- Déploiement automatisé sur Nomad
