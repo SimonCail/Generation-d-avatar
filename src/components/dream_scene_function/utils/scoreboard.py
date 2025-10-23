@@ -28,10 +28,23 @@ def make_callback(total_steps, progress_start=0, progress_end=100):
         percentage = (step / total_steps)
         current_progress = int(progress_start + (progress_end - progress_start) * percentage)
         print(f"Progrès Callback: {current_progress}% (Étape {step}/{total_steps})")
+
     return callback
 
+# python
 def load_scoring_models():
-    # import local pour éviter l'import circulaire
+    import importlib
+    # tentative d'import dynamique pour éviter erreurs d'inspection et import circulaire
+    try:
+        clip = importlib.import_module("clip")
+        simulacra = importlib.import_module("simulacra_fit_linear_model")
+        AestheticMeanPredictionLinearModel = getattr(simulacra, "AestheticMeanPredictionLinearModel")
+    except Exception as e:
+        print(f"--- ATTENTION : Import manquant pour le scoring ({e}). ---")
+        print("--- ATTENTION : Le CLASSEMENT SIMULÉ (PLACEHOLDER) sera utilisé. ---")
+        return None, None, None, None
+
+    # import local pour éviter import circulaire avec src.main
     import src.main as main
     pipeline_cache = main.pipeline_cache
 
@@ -42,13 +55,13 @@ def load_scoring_models():
             pipeline_cache['normalize'],
             pipeline_cache['device']
         )
-    if not SCORING_MODELS_AVAILABLE:
-        return None, None, None, None
+
     try:
         print("Chargement des modèles de scoring (une seule fois)...")
         device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
         clip_model_name = 'ViT-B/16'
-        clip_model, _ = clip.load(clip_model_name, jit=False, device=device)
+        # appel à clip.load — marquer pour ignorer l'inspection d'attribut si besoin
+        clip_model, _ = clip.load(clip_model_name, jit=False, device=device)  # type: ignore[attr-defined]
         clip_model.eval().requires_grad_(False)
         normalize = transforms.Normalize(mean=[0.48145466, 0.4578275, 0.40821073],
                                          std=[0.26862954, 0.26130258, 0.27577711])
@@ -68,6 +81,7 @@ def load_scoring_models():
     except Exception as e:
         print(f"Erreur lors du chargement des modèles de scoring : {e}")
         return None, None, None, None
+
 
 def get_aesthetic_score(pil_image, clip_model, aesthetic_model, normalize, device):
     try:

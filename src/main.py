@@ -17,15 +17,8 @@ from diffusers.utils import export_to_gif
 from src.components.add_metadata import ajouter_metadonnee
 from src.components.add_watermark import ajouter_filigrane_gif
 from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
-from src.components.dream_scene_function import dream_scene_img_two_image
-
-import src.user_consts as consts
-from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
 from components.dream_scene_function.dream_scene_txt_two_image import dream_scene_txt_two_image
 
-# Imports pour les pipelines (Inpainting, LoRA, etc.)
-from diffusers import StableDiffusionInpaintPipeline
-from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
 from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
 from lib.fastsdcpu.models.lcmdiffusion_setting import LCMLora, LCMDiffusionSetting, DiffusionTask
 
@@ -33,13 +26,12 @@ import src.user_consts as consts
 
 from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
-from src.components.dream_scene_function import dream_scene_inter_pos_neg, dream_scene_img_two_image
-# Imports pour l'interpolation
+from src.components.dream_scene_function import dream_scene_img_two_image, choose_best_strategy
+from src.components.dream_scene_function.utils.scoreboard import make_callback, classify_and_sort_images
 from src.components.dream_scene_function import dream_scene_inter_pos_neg
 from src.components.dream_scene_function import dream_scene_inter_one_prompt
 from src.components.dream_scene_function import dream_scene_interpolation_two_prompt
-# Import pour la classification
-from src.components.dream_scene_function.utils import classify_and_sort_images
+
 from src.user_consts import STYLES
 
 app = Flask(__name__)
@@ -60,25 +52,6 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CACHE_DIR = os.path.join(BASE_DIR, "static", "cache")
 os.makedirs(CACHE_DIR, exist_ok=True)
 cache = Cache(CACHE_DIR)
-
-# Vider le cache au démarrage
-try:
-    cache.clear()
-    print(f"[DISKCACHE] Cache vidé au démarrage ({CACHE_DIR})")
-except Exception as e:
-    print(f"[DISKCACHE] Erreur lors du vidage du cache : {e}")
-cache.close()
-
-
-# --- Helpeur de Progression (Inchangé) ---
-def make_callback(total_steps, progress_start=0, progress_end=100):
-    def callback(step, timestep, latents):
-        global current_progress
-        percentage = (step / total_steps)
-        current_progress = int(progress_start + (progress_end - progress_start) * percentage)
-        print(f"Progrès Callback: {current_progress}% (Étape {step}/{total_steps})")
-
-    return callback
 
 @app.route('/generate/text_to_image_interpolation', methods=['POST'])
 def generate_text_to_image_interpolation():
@@ -256,9 +229,8 @@ def inpainting():
         if mask_image is None:
             return jsonify({"error": "Mask could not be created or found."}), 400
 
-        print(f"--- Requête Inpainting reçue (utilisation de 'generate_inpainted_image') ---")
         base64_images_list = []
-        num_images_to_generate = 4
+        num_images_to_generate = 1
         current_progress = 10
 
         for i in range(num_images_to_generate):
@@ -273,7 +245,7 @@ def inpainting():
                 guidance_scale=g_scale
             )
 
-        # Sauvegarde du résultat
+            # Sauvegarde du résultat
             output_dir = 'static/outputs'
             os.makedirs(output_dir, exist_ok=True)
 
@@ -359,7 +331,6 @@ def handle_image_to_image():
     if not all([prompt_recu, image_b64_recu]):
         return jsonify({"error": "Données manquantes (prompt ou image)"}), 400
 
-    print(f"--- Requête Img2Img reçue (utilisation de 'dream_scene_img_two_image') ---")
     base64_images_list = []
     num_images_to_generate = 4
     current_progress = 10
@@ -410,21 +381,26 @@ def generate_text_to_image_lora():
         data = request.get_json()
         if not data:
             return jsonify(error="Aucune donnée JSON reçue"), 400
+
         safetensors_b64 = data.get('safetensors')
         prompt = data.get('prompt')
         style_key = data.get('style')
+        force_regen = data.get('force_regen', False)
 
         if not all([safetensors_b64, prompt]):
             return jsonify(error="Champs manquants: 'safetensors' ou 'prompt' requis"), 400
 
+        # --- Construction du prompt final ---
         final_prompt = prompt
         if style_key and style_key in consts.STYLES:
             style_prompt = consts.STYLES[style_key]
             final_prompt = f"{prompt}, {style_prompt}"
 
-        print(f"--- Requête LoRA reçue ---")
         print(f"Prompt final: {final_prompt}")
 
+        final_prompt = choose_best_strategy(final_prompt, mode="lora")
+
+        # --- Sauvegarde temporaire du fichier LoRA ---
         try:
             safetensors_data = base64.b64decode(safetensors_b64)
             with open(lora_temp_path, "wb") as f:
@@ -434,33 +410,56 @@ def generate_text_to_image_lora():
             print(f"Erreur décodage/sauvegarde LoRA: {str(e)}")
             return jsonify(error=f"Erreur lors du décodage/sauvegarde du fichier LoRA: {str(e)}"), 400
 
+        # --- Configuration du pipeline LoRA ---
         lora_config = LCMLora(
             base_model_id="Lykon/dreamshaper-8",
             lcm_lora_id=lora_temp_path
         )
 
-        settings = LCMDiffusionSetting(
-            prompt=final_prompt,
-            negative_prompt="bad quality, worst quality, blurry",
-            use_lcm_lora=True,
-            lcm_lora=lora_config,
-            inference_steps=1,
-            image_width=512,
-            image_height=512,
-            guidance_scale=0.5,
-            diffusion_task=DiffusionTask.text_to_image.value,
-        )
+        settings = LCMDiffusionSetting()
+        settings.prompt = final_prompt
+        settings.negative_prompt = "bad quality, worst quality, blurry"
+        settings.inference_steps = 4
+        settings.use_lcm_lora = True
+        settings.lora.enabled = True
+        settings.lora.weight = 1.0
+        settings.diffusion_task = DiffusionTask.text_to_image.value
 
+        # --- Génération de clé de cache (sans seed pour rester stable) ---
+        from src.components.dream_scene_function.utils.cache_index import make_key, cache, save_image_to_cache, get_cached_image
+
+        key_params = {
+            "prompt": final_prompt,
+            "lora_path": os.path.basename(lora_temp_path),
+            "inference_steps": settings.inference_steps,
+            "guidance_scale": settings.guidance_scale,
+            "width": settings.image_width,
+            "height": settings.image_height,
+            "use_lora": True
+        }
+
+        cached_image = None if force_regen else get_cached_image(**key_params)
+        if cached_image:
+            print(f"[DISKCACHE] Image trouvée dans le cache (clé: {make_key(**key_params)})")
+            current_progress = 100
+            return jsonify(generated_image=cached_image)
+
+        # --- Initialisation du pipeline ---
         print("Configuration du pipeline LoRA...")
         model.init(lcm_diffusion_setting=settings)
 
+        # --- Génération des images avec SEED ALÉATOIRE ---
         base64_images_list = []
-        num_images_to_generate = 4
-        print(f"Génération de {num_images_to_generate} images LoRA (une par une)...")
+        num_images_to_generate = 1
         current_progress = 10
 
+        print(f"Génération de {num_images_to_generate} images LoRA (avec seeds aléatoires)...")
+
         for i in range(num_images_to_generate):
-            print(f"Génération image LoRA {i + 1}/{num_images_to_generate}...")
+            seed = random.randint(0, 2**32 - 1)
+            torch.manual_seed(seed)
+            print(f"Génération image LoRA {i + 1}/{num_images_to_generate} avec seed {seed}...")
+
             images = model.generate(lcm_diffusion_setting=settings)
             generated_image = images[0]
 
@@ -472,14 +471,19 @@ def generate_text_to_image_lora():
             current_progress = 10 + int(((i + 1) / num_images_to_generate) * 80)
             print(f"Progrès: {current_progress}%")
 
-        print("Génération LoRA terminée. Classement...")
+        # --- Classement esthétique ---
+        print("Classement des images...")
         current_progress = 95
-
         sorted_scored_images = classify_and_sort_images(base64_images_list)
-        gallery_images.extend(sorted_scored_images)
         best_image_b64 = sorted_scored_images[0][0]
+        gallery_images.extend(sorted_scored_images)
+
+        # --- Sauvegarde de la meilleure image dans le cache ---
+        save_image_to_cache(best_image_b64, **key_params)
+        print(f"[DISKCACHE] Image sauvegardée dans le cache global (clé: {make_key(**key_params)})")
 
         current_progress = 100
+        print(" LoRA terminé avec succès.")
         return jsonify(generated_image=best_image_b64)
 
     except Exception as e:
@@ -488,13 +492,15 @@ def generate_text_to_image_lora():
         import traceback
         traceback.print_exc()
         return jsonify(error=str(e)), 500
+
     finally:
         if os.path.exists(lora_temp_path):
             try:
                 os.remove(lora_temp_path)
-                print(f"Fichier LoRA temporaire supprimé: {lora_temp_path}")
+                print(f"🧹 Fichier LoRA temporaire supprimé: {lora_temp_path}")
             except Exception as e:
                 print(f"Erreur lors de la suppression du fichier temp: {e}")
+
 
 
 def load_pipeline():
