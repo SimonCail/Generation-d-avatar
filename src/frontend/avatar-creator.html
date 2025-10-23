@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Générateur d'Images Culinaires</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <style>
+        .loader {
+            border: 8px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 8px solid #fbbf24; /* Amber-400 */
+            width: 60px;
+            height: 60px;
+            animation: spin 2s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .thumbnail-gallery img {
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: border-color 0.3s;
+        }
+        .thumbnail-gallery img:hover, .thumbnail-gallery img.selected {
+            border-color: #fbbf24; /* Amber-400 */
+        }
+    </style>
+</head>
+<body class="bg-yellow-50 p-8">
+
+<div class="container mx-auto bg-white border p-6 rounded-lg shadow-lg max-w-2xl">
+
+    <h2 class="text-2xl font-bold mb-4 text-center text-yellow-800">Studio Culinaire AI 🍜</h2>
+    <p class="text-center text-gray-500 mb-6">Générez des posts appétissants de plats en quelques clics.</p>
+
+    <!-- Formulaire principal (ID gardé pour le JS de ton ami) -->
+    <form id="postviz-form" class="space-y-4">
+
+        <!-- Sélecteur de mode (gardé de ton ami) -->
+        <div>
+            <label for="generation-mode-postviz" class="block text-gray-700 font-semibold">Mode de Génération :</label>
+            <select id="generation-mode-postviz" name="postviz_mode" class="w-full p-2 border border-gray-300 rounded mt-1" onchange="updatePostVizUI()">
+                <option value="text" selected>Prompt Seul (text2img)</option>
+                <option value="image">Prompt + Image (img2img)</option>
+                <option value="lora">Prompt + LoRA (.safetensors)</option>
+                <option value="animation">Text-to-Animation</option>
+            </select>
+        </div>
+
+        <!-- TES SÉLECTEURS POUR LA NOURRITURE (remplacent la textarea) -->
+        <div class="border-t pt-4 mt-4">
+             <label class="block text-gray-700 font-semibold mb-2">Description du Plat :</label>
+             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                 <div>
+                     <label for="food-type" class="block text-gray-700 text-sm">Type de Plat :</label>
+                     <select id="food-type" name="food-type" class="w-full p-2 border border-gray-300 rounded text-sm">
+                         <option value="pizza">Pizza</option>
+                         <option value="burger">Burger</option>
+                         <option value="salad">Salade</option>
+                         <option value="pasta">Pâtes</option>
+                         <option value="sushi">Sushi</option>
+                         <option value="dessert">Dessert</option>
+                         <option value="soup">Soupe</option>
+                     </select>
+                 </div>
+                 <div>
+                     <label for="food-style" class="block text-gray-700 text-sm">Style de Cuisine/Présentation :</label>
+                     <select id="food-style" name="style-select" class="w-full p-2 border border-gray-300 rounded text-sm">
+                         <option value="realistic food photography">Photographie Réaliste</option>
+                         <option value="gourmet plating">Présentation Gastronomique</option>
+                         <option value="rustic homemade style">Style Rustique Maison</option>
+                         <option value="flat lay top view">Vue de Dessus (Flat Lay)</option>
+                         <option value="illustration sketch style">Illustration / Croquis</option>
+                     </select>
+                 </div>
+                 <div>
+                     <label for="food-details" class="block text-gray-700 text-sm">Ingrédient Principal / Détail :</label>
+                     <select id="food-details" name="details" class="w-full p-2 border border-gray-300 rounded text-sm">
+                         <option value="">(Optionnel)</option>
+                         <option value="with fresh basil">Basilic Frais</option>
+                         <option value="with melted cheese">Fromage Fondu</option>
+                         <option value="with juicy steak">Steak Juteux</option>
+                         <option value="with berries and cream">Fruits Rouges & Crème</option>
+                         <option value="spicy">Épicé</option>
+                     </select>
+                 </div>
+                 <div>
+                     <label for="food-angle" class="block text-gray-700 text-sm">Angle de Vue :</label>
+                     <select id="food-angle" name="angle" class="w-full p-2 border border-gray-300 rounded text-sm">
+                         <option value="close-up shot">Gros Plan</option>
+                         <option value="eye-level view">Vue à Hauteur des Yeux</option>
+                         <option value="top view angle">Vue de Dessus</option>
+                         <option value="low angle shot">Contre-plongée</option>
+                     </select>
+                 </div>
+                 <div>
+                     <label for="food-setting" class="block text-gray-700 text-sm">Cadre / Arrière-plan :</label>
+                     <select id="food-setting" name="setting" class="w-full p-2 border border-gray-300 rounded text-sm">
+                         <option value="on a wooden table">Table en Bois</option>
+                         <option value="in a cozy restaurant">Restaurant Cosy</option>
+                         <option value="picnic setting outdoors">Pique-nique en extérieur</option>
+                         <option value="plain white background">Fond Blanc Uni</option>
+                         <option value="kitchen counter">Comptoir de Cuisine</option>
+                     </select>
+                 </div>
+                  <!-- Champ libre pour description additionnelle -->
+                 <div class="col-span-1 md:col-span-2 lg:col-span-3">
+                      <label for="food-custom-prompt" class="block text-gray-700 text-sm">Description Additionnelle :</label>
+                      <input type="text" id="food-custom-prompt" name="custom_prompt" class="w-full p-2 border border-gray-300 rounded mt-1 text-sm" placeholder="Ex: avec de la vapeur qui s'échappe, lumière du matin...">
+                 </div>
+            </div>
+        </div>
+
+        <!-- Champs de fichier et LoRA (gardés de ton ami, IDs inchangés) -->
+        <div id="postviz_image_upload_section" class="hidden">
+            <label for="image_file_postviz" class="block text-gray-700 font-semibold">Upload Image:</label>
+            <input type="file" id="image_file_postviz" name="image_file_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" accept="image/*">
+        </div>
+        <div id="postviz_lora_upload_section" class="hidden">
+            <label for="lora_file_postviz" class="block text-gray-700 font-semibold">Upload LoRA (.safetensors):</label>
+            <input type="file" id="lora_file_postviz" name="lora_file_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" accept=".safetensors">
+        </div>
+        <div id="postviz_lora_placeholder_section" class="hidden">
+            <label for="lora_placeholder_postviz" class="block text-gray-700 font-semibold">LoRA Placeholder (ex: sks_person, a_style):</label>
+            <input type="text" id="lora_placeholder_postviz" name="lora_placeholder_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" placeholder="Ex: sks_person, a_style...">
+        </div>
+
+        <!-- Sélecteur de Style Général (gardé de ton ami) -->
+        <div>
+            <label for="style_general" class="block text-gray-700 font-semibold">Style Général (optionel, complète le style de présentation) :</label>
+            <select id="style_general" name="style" class="w-full p-2 border border-gray-300 rounded mt-1">
+                 <option value="">-- Aucun style additionnel --</option>
+                 <option value="anime">Anime</option>
+                 <option value="pixel_art">Pixel Art</option>
+                 <option value="watercolor">Watercolor</option>
+                 <option value="cyberpunk">Cyberpunk</option>
+                 <option value="fantasy">Fantasy</option>
+                 <option value="surrealism">Surrealism</option>
+                 <option value="steampunk">Steampunk</option>
+                 <option value="comic_book">Comic Book</option>
+                 <option value="impressionism">Impressionism</option>
+                 <option value="minimalism">Minimalism</option>
+            </select>
+        </div>
+
+        <!-- Bouton Générer (IDs gardés, texte adapté) -->
+        <div class="flex justify-end pt-4">
+            <button id="submit-button_postviz" type="submit" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold px-6 py-2 rounded">Générer les Posts</button>
+        </div>
+    </form>
+
+    <!-- Loader (IDs gardés) -->
+    <div id="loader_postviz" class="loader mx-auto my-4 hidden"></div>
+
+    <!-- Sortie Vidéo/Animation (IDs gardés, texte adapté) -->
+    <div id="output_video" class="mt-8 hidden">
+        <div id="results_video">
+             <h3 class="text-xl font-semibold text-center">Vos animations ! Choisissez votre préférée.</h3>
+             <div class="mt-4 text-center">
+                 <img id="main_gif" class="max-w-full lg:max-w-lg h-auto mx-auto rounded-lg shadow-md" alt="Animation sélectionnée">
+             </div>
+             <div id="user-actions-video" class="flex justify-center items-center space-x-4 mt-4">
+                 <a id="download-button-gif" href="#" download="animation.gif" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Download GIF</a>
+             </div>
+             <div id="video_thumbnails" class="thumbnail-gallery flex justify-center gap-4 mt-6 flex-wrap"></div>
+        </div>
+    </div>
+
+    <!-- Sortie Image (IDs gardés, textes adaptés) -->
+    <div id="output_postviz" class="mt-8 hidden">
+        <div id="results_postviz">
+            <h3 class="text-xl font-semibold text-center">Vos plats ! Choisissez votre préféré.</h3>
+            <div class="mt-4 text-center">
+                <img id="main_postviz_image" class="max-w-full lg:max-w-lg h-auto mx-auto rounded-lg shadow-md" alt="Plat Sélectionné">
+            </div>
+            <!-- Ajout bouton Régénérer -->
+            <div id="user-actions-postviz" class="flex justify-center items-center space-x-4 mt-4">
+                <button id="regenerate-button-postviz" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded">Régénérer</button>
+                <button id="modify-button-postviz" class="bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded">Modifier le plat</button>
+                <a id="download-button-postviz" href="#" download="plat.png" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Télécharger le plat</a>
+            </div>
+            <div id="postviz_thumbnails" class="thumbnail-gallery flex justify-center gap-4 mt-6 flex-wrap"></div>
+        </div>
+    </div>
+
+    <!-- Section Modification (IDs gardés, labels adaptés) -->
+    <div id="modification_section_postviz" class="mt-8 p-4 border-t-2 border-gray-200 hidden">
+          <h3 class="text-xl font-semibold text-center mb-4">Modifier le Plat</h3>
+          <div class="space-y-4 max-w-lg mx-auto">
+             <div>
+                 <label for="mask_prompt_postviz" class="block text-gray-700 font-semibold">1. Zone à modifier (pour masque "carré") :</label>
+                 <input type="text" id="mask_prompt_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" placeholder="Ex: la sauce, le fromage...">
+             </div>
+             <div>
+                 <label for="inpainting_prompt_postviz" class="block text-gray-700 font-semibold">2. Nouvel élément à générer :</label>
+                 <input type="text" id="inpainting_prompt_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" placeholder="Ex: sauce pesto, herbes fraîches...">
+             </div>
+             <button id="submit_modification_postviz" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded">Appliquer la modification</button>
+         </div>
+          <div id="final_image_container_postviz" class="mt-4 text-center hidden">
+             <h4 class="font-semibold">Aperçu du plat modifié :</h4>
+             <img id="final_postviz_image" class="mt-2 max-w-full lg:max-w-md h-auto mx-auto rounded-lg shadow-md" alt="Plat Modifié">
+             <div class="flex justify-center items-center space-x-4 mt-4">
+                 <button id="confirm_modification_postviz" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Valider la modification</button>
+                 <button id="cancel_modification_postviz" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded">Annuler</button>
+             </div>
+          </div>
+    </div>
+</div>
+
+<script>
+    // --- Fonction pour mettre à jour l'UI (gardée de ton ami) ---
+    function updatePostVizUI() {
+        const mode = document.getElementById('generation-mode-postviz').value;
+        const imageUploadSection = document.getElementById('postviz_image_upload_section');
+        const loraUploadSection = document.getElementById('postviz_lora_upload_section');
+        const loraPlaceholderSection = document.getElementById('postviz_lora_placeholder_section');
+
+        imageUploadSection.classList.toggle('hidden', mode !== 'image');
+        loraUploadSection.classList.toggle('hidden', mode !== 'lora');
+        loraPlaceholderSection.classList.toggle('hidden', mode !== 'lora');
+
+        document.getElementById('output_postviz').classList.add('hidden');
+        document.getElementById('output_video').classList.add('hidden');
+        document.getElementById('loader_postviz').classList.add('hidden');
+        document.getElementById('modification_section_postviz').classList.add('hidden');
+
+        // Ne pas réinitialiser les sélecteurs nourriture
+        document.getElementById('lora_placeholder_postviz').value = "";
+        document.getElementById('image_file_postviz').value = null;
+        document.getElementById('lora_file_postviz').value = null;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // --- Sélection des éléments (gardés de ton ami, ajout bouton régénérer) ---
+        const postvizForm = document.getElementById('postviz-form');
+        const submitButtonPostviz = document.getElementById('submit-button_postviz');
+        const modeSelector = document.getElementById('generation-mode-postviz');
+        const loaderPostviz = document.getElementById('loader_postviz');
+        const outputPostviz = document.getElementById('output_postviz');
+        const resultsPostviz = document.getElementById('results_postviz');
+        const mainPostvizImage = document.getElementById('main_postviz_image');
+        const thumbnailsContainerPostviz = document.getElementById('postviz_thumbnails');
+        const modifyButtonPostviz = document.getElementById('modify-button-postviz');
+        const downloadButtonPostviz = document.getElementById('download-button-postviz');
+        const regenerateButtonPostviz = document.getElementById('regenerate-button-postviz'); // Ajouté
+        const outputVideo = document.getElementById('output_video');
+        const resultsVideo = document.getElementById('results_video');
+        const mainGif = document.getElementById('main_gif');
+        const downloadGifBtn = document.getElementById('download-button-gif');
+        const videoThumbnailsContainer = document.getElementById('video_thumbnails');
+        const modificationSectionPostviz = document.getElementById('modification_section_postviz');
+        const submitModificationButtonPostviz = document.getElementById('submit_modification_postviz');
+        const finalImageContainerPostviz = document.getElementById('final_image_container_postviz');
+        const finalPostvizImage = document.getElementById('final_postviz_image');
+        const confirmModificationBtn = document.getElementById('confirm_modification_postviz');
+        const cancelModificationBtn = document.getElementById('cancel_modification_postviz');
+
+        // --- Événements (gardés de ton ami, ajout régénérer) ---
+        postvizForm.addEventListener('submit', async (e) => { e.preventDefault(); await handleGeneration(); });
+        regenerateButtonPostviz.addEventListener('click', async () => { await handleGeneration(); }); // Ajouté
+        modifyButtonPostviz.addEventListener('click', () => { modificationSectionPostviz.classList.toggle('hidden'); finalImageContainerPostviz.classList.add('hidden'); });
+        submitModificationButtonPostviz.addEventListener('click', async () => { await modifyImage(); });
+
+        // Logique de confirmation/annulation de la modification (gardée de ton ami)
+        confirmModificationBtn.addEventListener('click', () => {
+            const modifiedImageUrl = finalPostvizImage.src;
+            updateMainImage(modifiedImageUrl.split(',')[1]);
+            const selectedThumb = document.querySelector('#postviz_thumbnails img.selected');
+            if (selectedThumb) { selectedThumb.src = modifiedImageUrl; }
+            modificationSectionPostviz.classList.add('hidden');
+            finalImageContainerPostviz.classList.add('hidden');
+        });
+        cancelModificationBtn.addEventListener('click', () => {
+            modificationSectionPostviz.classList.add('hidden');
+            finalImageContainerPostviz.classList.add('hidden');
+        });
+
+        // --- FONCTION DE GÉNÉRATION (handleGeneration) MODIFIÉE POUR NOURRITURE ---
+        async function handleGeneration() {
+            submitButtonPostviz.disabled = true;
+            regenerateButtonPostviz.disabled = true;
+            outputPostviz.classList.add('hidden');
+            resultsPostviz.classList.add('hidden');
+            outputVideo.classList.add('hidden');
+            resultsVideo.classList.add('hidden');
+            modificationSectionPostviz.classList.add('hidden');
+            loaderPostviz.classList.remove('hidden');
+
+            const mode = modeSelector.value;
+            const placeholder = document.getElementById('lora_placeholder_postviz').value;
+
+            // --- Construction du Prompt NOURRITURE ---
+            const foodType = document.getElementById('food-type').value;
+            const foodStyle = document.getElementById('food-style').value; // Style principal
+            const foodDetails = document.getElementById('food-details').value;
+            const foodAngle = document.getElementById('food-angle').value;
+            const foodSetting = document.getElementById('food-setting').value;
+            const customDesc = document.getElementById('food-custom-prompt').value;
+
+            // Assembler le prompt
+            let constructedPrompt = `${foodType}, ${foodStyle}, ${foodDetails}, ${foodAngle}, ${foodSetting}`;
+            if (customDesc.trim() !== '') {
+                constructedPrompt += `, ${customDesc.trim()}`;
+            }
+            // --- Fin Construction Prompt ---
+
+            let finalPrompt = constructedPrompt;
+            if (mode === 'lora' && placeholder.trim() !== '') {
+                 finalPrompt = `${placeholder.trim()}, ${constructedPrompt}`; // Ajoute placeholder si LoRA
+            }
+
+            const requestBody = {
+                prompt: finalPrompt, // Utilise le prompt construit
+                style: document.getElementById('style_general').value, // Style général additionnel
+                mode: mode
+            };
+
+            const url = 'http://127.0.0.1:5005/generate/post_visualization'; // Route unique
+
+            try {
+                const imageFilePostviz = document.getElementById('image_file_postviz');
+                const loraFilePostviz = document.getElementById('lora_file_postviz');
+
+                // Ajouter image_base64 ou lora_base64 si nécessaire
+                if (mode === 'image' && imageFilePostviz.files[0]) {
+                    requestBody.image_base64 = await toBase64(imageFilePostviz.files[0]);
+                } else if (mode === 'image') {
+                     throw new Error("Veuillez sélectionner une image pour le mode Image-to-Image.");
+                }
+
+                if (mode === 'lora' && loraFilePostviz.files[0]) {
+                     requestBody.lora_base64 = await toBase64(loraFilePostviz.files[0]);
+                } else if (mode === 'lora') {
+                     throw new Error("Veuillez sélectionner un fichier .safetensors pour le mode LoRA.");
+                }
+
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                });
+
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error || 'Erreur serveur.');
+                }
+
+                // Gérer la réponse (images ou vidéos)
+                if (data.generated_images) {
+                    displayImageResults(data.generated_images);
+                } else if (data.generated_videos) {
+                    displayVideoResults(data.generated_videos);
+                } else {
+                    throw new Error("Réponse inconnue du serveur.");
+                }
+
+            } catch (error) {
+                alert(`Erreur de Génération: ${error.message}`);
+                loaderPostviz.classList.add('hidden'); // Cacher le loader en cas d'erreur
+            } finally {
+                submitButtonPostviz.disabled = false;
+                regenerateButtonPostviz.disabled = false; // Réactiver régénérer
+            }
+        }
+
+        // --- Fonction de Modification (Inpainting) ---
+        async function modifyImage() {
+            const maskPrompt = document.getElementById('mask_prompt_postviz').value;
+            const inpaintingPrompt = document.getElementById('inpainting_prompt_postviz').value;
+            if (!maskPrompt.trim() || !inpaintingPrompt.trim()) { alert("Remplissez les deux champs de modification."); return; }
+
+            loaderPostviz.classList.remove('hidden'); // Utilise le même loader
+            submitModificationButtonPostviz.disabled = true;
+
+            const currentImageBase64 = mainPostvizImage.src.split(',')[1];
+            const originalStyle = document.getElementById('style_general').value; // Garder le style général ? Ou prendre le style food ?
+
+            const requestBody = {
+                image_base64: currentImageBase64,
+                prompt: inpaintingPrompt,
+                mask_prompt: maskPrompt,
+                style: originalStyle // Utilise le style général ici aussi
+            };
+
+            try {
+                 // APPEL À LA ROUTE INPAINTING SÉPARÉE
+                 const response = await fetch('http://127.0.0.1:5005/generate/inpainting', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(requestBody)
+                });
+                const data = await response.json();
+                if (!response.ok) { throw new Error(data.error || 'Erreur modification.'); }
+
+                // Attend UNE image de la route inpainting
+                finalPostvizImage.src = `data:image/png;base64,${data.generated_image}`;
+                finalImageContainerPostviz.classList.remove('hidden');
+
+                // Vider les champs
+                document.getElementById('mask_prompt_postviz').value = '';
+                document.getElementById('inpainting_prompt_postviz').value = '';
+
+            } catch (error) {
+                alert('Erreur Modification: ' + error.message);
+            } finally {
+                loaderPostviz.classList.add('hidden'); // Cacher le loader après modification
+                submitModificationButtonPostviz.disabled = false;
+            }
+        }
+
+        // --- Fonctions Utilitaires (copiées de ton ami) ---
+        function displayImageResults(images) {
+             if (!images || images.length === 0) { alert("Aucune image reçue."); loaderPostviz.classList.add('hidden'); return; }
+            loaderPostviz.classList.add('hidden');
+            outputVideo.classList.add('hidden'); // Cache la section vidéo
+            outputPostviz.classList.remove('hidden');
+            resultsPostviz.classList.remove('hidden');
+            updateMainImage(images[0]); // Affiche la première (meilleure si classée)
+            thumbnailsContainerPostviz.innerHTML = '';
+            images.forEach((imgBase64, index) => {
+                const thumb = document.createElement('img');
+                thumb.src = `data:image/png;base64,${imgBase64}`;
+                thumb.className = 'w-24 h-24 object-cover rounded shadow cursor-pointer';
+                if (index === 0) thumb.classList.add('selected');
+                thumb.addEventListener('click', (e) => {
+                    updateMainImage(imgBase64);
+                    document.querySelectorAll('#postviz_thumbnails img').forEach(i => i.classList.remove('selected'));
+                    e.currentTarget.classList.add('selected');
+                });
+                thumbnailsContainerPostviz.appendChild(thumb);
+            });
+        }
+
+        function displayVideoResults(videoUrls) {
+             if (!videoUrls || videoUrls.length === 0) { alert("Aucune animation reçue."); loaderPostviz.classList.add('hidden'); return; }
+            loaderPostviz.classList.add('hidden');
+            outputPostviz.classList.add('hidden'); // Cache la section image
+            outputVideo.classList.remove('hidden');
+            resultsVideo.classList.remove('hidden');
+            updateMainGif(videoUrls[0]);
+            videoThumbnailsContainer.innerHTML = '';
+            videoUrls.forEach((url, index) => {
+                const thumb = document.createElement('img'); // Affiche GIF comme image
+                thumb.src = url;
+                thumb.className = 'w-24 h-24 object-cover rounded shadow cursor-pointer';
+                if (index === 0) thumb.classList.add('selected');
+                thumb.addEventListener('click', (e) => {
+                    updateMainGif(url);
+                    document.querySelectorAll('#video_thumbnails img').forEach(i => i.classList.remove('selected'));
+                    e.currentTarget.classList.add('selected');
+                });
+                videoThumbnailsContainer.appendChild(thumb);
+            });
+        }
+
+        function updateMainImage(base64Data) {
+            const imageUrl = `data:image/png;base64,${base64Data}`;
+            mainPostvizImage.src = imageUrl;
+            downloadButtonPostviz.href = imageUrl;
+            downloadButtonPostviz.download = `plat_${Date.now()}.png`; // Nom de fichier adapté
+        }
+
+        function updateMainGif(url) {
+            mainGif.src = url;
+            downloadGifBtn.href = url;
+             downloadGifBtn.download = `animation_plat_${Date.now()}.gif`; // Nom de fichier adapté
+        }
+
+        const toBase64 = file => new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = error => reject(error);
+        });
+
+        // Appel initial pour configurer l'UI
+        updatePostVizUI();
+
+    });
+</script>
+
+</body>
+</html>
