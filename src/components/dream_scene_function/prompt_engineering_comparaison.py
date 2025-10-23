@@ -142,6 +142,7 @@ def image_quality_score(image):
     sharpness = ImageStat.Stat(gray.filter(ImageFilter.FIND_EDGES)).mean[0]
     return contrast + sharpness
 
+# Jamais tester
 def test_txt2animation(prompt, pipeline_animation ,seed=42) -> float:
     """
     Évalue un prompt pour une animation (test simplifié).
@@ -154,17 +155,17 @@ def test_txt2animation(prompt, pipeline_animation ,seed=42) -> float:
 
     enhanced_prompt = clip_safe_text(prompt, GLOBAL_TOKENIZER)
 
-    print("😱 enhanced pront good")
+    print("enhanced pront good")
 
     negative_prompt = "bad quality, worse quality, low resolution, flickering, blurry, artifacts"
-    print(f"🎬 Test animation (CPU) pour prompt : {enhanced_prompt}")
+    print(f"Test animation (CPU) pour prompt : {enhanced_prompt}")
 
     try:
         generator = torch.Generator(device="cpu").manual_seed(seed)
 
         # print tt ce qui pourrait etre cuda et pas cpu
         # === Vérification détaillée des devices ===
-        print("\n🔍 [DEBUG] Vérification des modules AnimateDiff :")
+        print("\n [DEBUG] Vérification des modules AnimateDiff :")
 
         try:
             print(f"Pipeline global device: {pipe.device if hasattr(pipe, 'device') else 'N/A'}")
@@ -179,7 +180,7 @@ def test_txt2animation(prompt, pipeline_animation ,seed=42) -> float:
 
             for name, module in submodules.items():
                 if module is None:
-                    print(f" - {name:<15}: ❌ not found")
+                    print(f" - {name:<15}: not found")
                     continue
 
                 try:
@@ -187,9 +188,9 @@ def test_txt2animation(prompt, pipeline_animation ,seed=42) -> float:
                     param_device = next(module.parameters()).device
                     print(f" - {name:<15}:  {param_device}")
                 except StopIteration:
-                    print(f" - {name:<15}: ⚠️ no parameters (ok pour schedulers)")
+                    print(f" - {name:<15}: no parameters (ok pour schedulers)")
                 except Exception as e:
-                    print(f" - {name:<15}: ⚠️ erreur ({e})")
+                    print(f" - {name:<15}: erreur ({e})")
 
             # Vérifie les composants critiques
             sample_tensor = torch.randn(1).to("cpu")
@@ -206,7 +207,7 @@ def test_txt2animation(prompt, pipeline_animation ,seed=42) -> float:
             # Test global de tous les modules
             for name, module in submodules.items():
                 if hasattr(module, "device") and getattr(module, "device", None) != torch.device("cpu"):
-                    print(f"⚠️ {name} sur {module.device} → devrait être CPU")
+                    print(f"{name} sur {module.device} → devrait être CPU")
 
         except Exception as e:
             print(f"Erreur lors du debug device: {e}")
@@ -227,7 +228,7 @@ def test_txt2animation(prompt, pipeline_animation ,seed=42) -> float:
         # Score qualité moyen sur les frames générées
         scores = [image_quality_score(frame) for frame in frames]
         avg_score = float(np.mean(scores))
-        print(f"📈 Score animation (CPU) : {avg_score:.2f}")
+        print(f" Score animation (CPU) : {avg_score:.2f}")
         return avg_score
 
     except Exception as e:
@@ -287,7 +288,7 @@ def test_interpolation(prompt: str, interpolation_type="double_prompt", seed=42)
     safe_prompt = clip_safe_text(enhanced_prompt, pipeline.tokenizer)
 
     generator = torch.Generator(device=device).manual_seed(seed)
-    t = [0.5]  # une seule frame test
+    t = [0.5]
 
     # === Double prompt ===
     if interpolation_type == "double_prompt":
@@ -384,7 +385,6 @@ def choose_best_strategy(prompt, mode="txt2img", interpolation_type="double_prom
 
     # Utilisation de lamba pour passer la fonction d'amélioration
     if mode == "txt2img":
-        print("JE TEST TEXTTWOIMG VOCICI LEMOJIE CHECK ✅")
         score_ai = test_txt2img(enhanced_ai)
         score_kw = test_txt2img(enhanced_kw)
 
@@ -393,22 +393,18 @@ def choose_best_strategy(prompt, mode="txt2img", interpolation_type="double_prom
         score_kw = test_interpolation(enhanced_kw,interpolation_type, seed_kw)
 
     elif mode == "img2img" and input_image is not None:
-        print("JE TEST L'IMGTWOIMG VOCICI LEMOJIE CHECK ✅")
         score_ai = test_img2img(enhanced_ai, input_image, seed_ai)
         score_kw = test_img2img(enhanced_kw, input_image, seed_kw)
 
     elif mode == "animation":
-        print("JE TEST L'ANIM VOCICI LEMOJIE CHECK ✅")
         score_ai = test_txt2animation(enhanced_ai, seed_ai)
         score_kw = test_txt2animation(enhanced_kw, seed_kw)
 
     elif mode == "inpainting" and input_image is not None and mask_image is not None:
-        print("JE TEST L'INPAINTING VOCICI LEMOJIE CHECK ✅")
         score_ai = test_inpainting(enhanced_ai, input_image, mask_image)
         score_kw = test_inpainting(enhanced_kw, input_image, mask_image)
 
     elif mode == "lora" and "lora_path" in kwargs:
-        print("JE TEST LORA VOCICI LEMOJIE CHECK ✅")
         lora_path = kwargs.get("lora_path")
         score_ai = test_lora(enhanced_ai, lora_path)
         score_kw = test_lora(enhanced_kw, lora_path)

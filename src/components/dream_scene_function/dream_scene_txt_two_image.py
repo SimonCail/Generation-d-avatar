@@ -9,6 +9,20 @@ import src.user_consts as consts
 
 
 def dream_scene_txt_two_image(prompt, style, seed=42, num_inference_steps=4, guidance_scale=1.0, mode="txt2img"):
+    """
+    Génère une image avec pipeline txt2img, à partir d'un prompt et d'un style,
+
+    Args:
+        prompt:
+        style:
+        seed:
+        num_inference_steps:
+        guidance_scale:
+        mode:
+
+    Returns:
+        image_base64: L'image générée encodée en base64.
+    """
     params = {k: v for k, v in {
         "prompt": prompt,
         "style": style,

@@ -20,7 +20,7 @@ def dream_scene_img_two_image(prompt, style_key, image_base64, num_inference_ste
     et utilise le cache global pour éviter les régénérations inutiles.
     """
 
-    # Prépare les paramètres de cache
+    # On prépare les paramètres de cache
     params = {
         "prompt": prompt,
         "style_key": style_key,
@@ -30,7 +30,7 @@ def dream_scene_img_two_image(prompt, style_key, image_base64, num_inference_ste
         "input_image_hash": hashlib.sha256(image_base64.encode()).hexdigest(),
     }
 
-    # Vérifie d’abord le cache global
+    # On vérifie d'abord le cache global
     cached = get_cached_image(**params)
     if cached:
         print(" Image trouvée dans le cache global (img2img).")
@@ -41,7 +41,7 @@ def dream_scene_img_two_image(prompt, style_key, image_base64, num_inference_ste
     # Chargement du pipeline
     pipeline_img2img = get_cached_img2img_pipeline()
 
-    # Décodage de l’image base64
+    # Décodage de l'image base64
     try:
         image_bytes = base64.b64decode(image_base64)
         buffer = io.BytesIO(image_bytes)
@@ -50,7 +50,7 @@ def dream_scene_img_two_image(prompt, style_key, image_base64, num_inference_ste
         print(f"Erreur lors du décodage de l'image base64 d'entrée : {e}")
         return None
 
-    # Redimensionnement si nécessaire
+    # On redimensionne l'image si nécessaire
     try:
         if input_image.size != TARGET_SIZE:
             print(f"Redimensionnement de l'image d'entrée de {input_image.size} à {TARGET_SIZE}")
@@ -65,7 +65,7 @@ def dream_scene_img_two_image(prompt, style_key, image_base64, num_inference_ste
     full_prompt = f"{improved_prompt}, {style_description}"
     print(f"Génération Img2Img pour le prompt : {full_prompt}")
 
-    # Génération de l’image
+    # Génération de l'image
     try:
         result = pipeline_img2img(
             image=input_image,
@@ -79,7 +79,7 @@ def dream_scene_img_two_image(prompt, style_key, image_base64, num_inference_ste
         print(f"Erreur lors de la génération de l'image : {e}")
         return None
 
-    # Sauvegarde locale optionnelle
+    # Sauvegarde locale
     try:
         output_dir = consts.OUT_IMAGES_TRANSCRIPTION_FOLDER
         os.makedirs(output_dir, exist_ok=True)
