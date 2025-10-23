@@ -3,7 +3,6 @@ from datetime import datetime
 import base64
 import io
 import os
-import uuid
 import torch
 from diskcache import Cache
 
@@ -21,11 +20,9 @@ from lib.fastsdcpu.models.lcmdiffusion_setting import LCMLora, LCMDiffusionSetti
 
 from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
-from src.components.dream_scene_function import dream_scene_inter_pos_neg, dream_scene_img_two_image, \
-    choose_best_strategy
+from src.components.dream_scene_function import dream_scene_inter_pos_neg, dream_scene_img_two_image
 from src.components.dream_scene_function import dream_scene_inter_one_prompt
 from src.components.dream_scene_function import dream_scene_interpolation_two_prompt
-from src.components.dream_scene_function.utils import image_to_base64
 from src.user_consts import STYLES
 
 app = Flask(__name__)
@@ -151,7 +148,6 @@ def inpainting():
         if mask_data:
             mask_bytes = base64.b64decode(mask_data)
             mask_image = Image.open(io.BytesIO(mask_bytes)).convert("L")
-            # inversion du masque
             mask_image = Image.eval(mask_image, lambda x: 255 - x)
 
         mask_prompt = data.get("mask_prompt", None)
@@ -436,8 +432,6 @@ def serve_generated_video(filename):
     if filename.endswith('.gif'):
         return send_file(file_path, mimetype='image/gif')
     return send_file(file_path, mimetype='video/mp4')
-
-
 
 
 @app.route('/generate/get_progress', methods=['POST'])
