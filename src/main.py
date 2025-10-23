@@ -116,7 +116,7 @@ def handle_avatar_generation():
     try:
         data = request.json
         prompt_recu = data.get('prompt')
-        style_recu = data.get('style')  # On peut le récupérer si le front l'envoie
+        style_recu = data.get('style')
 
         if not prompt_recu:
             return jsonify({"error": "Le 'prompt' est manquant"}), 400
@@ -125,11 +125,8 @@ def handle_avatar_generation():
         print(f"Prompt de base : {prompt_recu}")
 
         avatars_base64 = []
-        # On génère 3 images en boucle
         for i in range(3):
             print(f"Génération de l'avatar n°{i + 1}...")
-            # Note: Ta fonction dream_scene_txt_two_image doit donner un résultat
-            # légèrement différent à chaque fois (grâce à une seed aléatoire).
             image_en_base64 = dream_scene_txt_two_image(prompt_recu, style_recu)
             if image_en_base64:
                 avatars_base64.append(image_en_base64)
@@ -139,7 +136,6 @@ def handle_avatar_generation():
         if not avatars_base64:
             return jsonify({"error": "La génération d'image a échoué pour les 3 tentatives"}), 500
 
-        # On renvoie la liste des 3 images, dans le format que le JS attend
         return jsonify({
             "generated_avatars": avatars_base64
         })
