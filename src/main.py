@@ -182,8 +182,8 @@ def handle_image_to_image():
     style_recu = data.get('style')
     image_b64_recu = data.get('image_base64')
 
-    if not all([prompt_recu, style_recu, image_b64_recu]):
-        return jsonify({"error": "Données manquantes (prompt, style ou image)"}), 400
+    if not all([prompt_recu, image_b64_recu]):
+        return jsonify({"error": "Données manquantes (prompt ou image)"}), 400
     image_en_base64 = dream_scene_img_two_image(
         prompt=prompt_recu,
         style_key=style_recu,

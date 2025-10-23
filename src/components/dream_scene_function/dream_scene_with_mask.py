@@ -1,7 +1,7 @@
 from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
 from diffusers import StableDiffusionInpaintPipeline
 from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
-
+import src.user_consts as consts
 import PIL
 
 from PIL import Image
@@ -20,6 +20,8 @@ def generate_inpainted_image(prompt: str, init_image: Image, mask_image: Image, 
         PIL.Image: The resulting inpainted image.
     """
     pipeline = get_lcm_model_pipeline()
+    style_description = consts.STYLES.get(style, style)
+    full_prompt = f"{prompt}, {style_description}"
 
     components = pipeline.components
     inpainting_pipeline = StableDiffusionInpaintPipeline(**components).to("cpu")
@@ -27,7 +29,7 @@ def generate_inpainted_image(prompt: str, init_image: Image, mask_image: Image, 
     result_images = inpainting_pipeline(
         image=init_image,
         mask_image=mask_image,
-        prompt=f"{prompt}, {style}",
+        prompt=full_prompt,
         negative_prompt="bad anatomy, deformed, ugly, disfigured, blurry",
         num_inference_steps=3,
         guidance_scale=1.0,
