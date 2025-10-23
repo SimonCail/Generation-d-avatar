@@ -9,8 +9,6 @@ from diskcache import Cache
 from diffusers import AnimateDiffPipeline, LCMScheduler, MotionAdapter
 from diffusers.utils import export_to_gif
 
-from src.components.add_metadata import ajouter_metadonnee
-from src.components.add_watermark import ajouter_filigrane_gif
 from src.components.dream_scene_function.dream_scene_with_mask import generate_inpainted_image
 
 import src.user_consts as consts
@@ -20,11 +18,10 @@ from lib.fastsdcpu.models.lcmdiffusion_setting import LCMLora, LCMDiffusionSetti
 
 from flask import Flask, jsonify, request, send_file
 from flask_cors import CORS
-from src.components.dream_scene_function import dream_scene_inter_pos_neg, dream_scene_img_two_image, \
-    choose_best_strategy
+from src.components.dream_scene_function import dream_scene_inter_pos_neg, dream_scene_img_two_image
 from src.components.dream_scene_function import dream_scene_inter_one_prompt
 from src.components.dream_scene_function import dream_scene_interpolation_two_prompt
-from src.components.dream_scene_function.utils import image_to_base64, classify_and_sort_images
+from src.components.dream_scene_function.utils import classify_and_sort_images
 from src.user_consts import STYLES
 
 app = Flask(__name__)
@@ -142,14 +139,15 @@ def handle_text_to_image():
             if not image_b64:
                 raise ValueError("Image non générée (None)")
 
-            # Progression dynamique
-            current_progress = 10 + int(((i + 1) / num_images_to_generate) * 80)
-            print(f"Progression: {current_progress}%")
 
             base64_images_list.append(image_b64)
         except Exception as e:
             print(f" Erreur génération image {i+1}: {e}")
             return jsonify({"error": f"Erreur génération image {i+1}: {str(e)}"}), 500
+
+        # Progression dynamique
+        current_progress = 10 + int(((i + 1) / num_images_to_generate) * 80)
+        print(f"Progression: {current_progress}%")
 
 
 
