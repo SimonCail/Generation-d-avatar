@@ -11,7 +11,7 @@ variables:
   NEXUS_USER: "ociuser"
   NEXUS_PASSWD: "ocipasswd"
 
-  BACKEND_PATH: "${CI_PROJECT_DIR}/src"
+  BACKEND_PATH: "${CI_PROJECT_DIR}"
   FRONTEND_PATH: "${CI_PROJECT_DIR}/src/frontend"
 
   HTTP_PROXY: "http://proxy.univ-lille.fr:3128"
