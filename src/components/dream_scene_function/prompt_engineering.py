@@ -1,5 +1,7 @@
 from transformers import AutoTokenizer, AutoModelForCausalLM
 import torch
+from functools import lru_cache
+import re
 
 # Modèle choisi
 PROMPTIST_MODEL = "microsoft/Phi-3-mini-4k-instruct"
@@ -9,7 +11,10 @@ device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 tokenizer = AutoTokenizer.from_pretrained(PROMPTIST_MODEL)
 model = AutoModelForCausalLM.from_pretrained(PROMPTIST_MODEL, torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32)
 model.to(device)
+model.eval()
 
+@torch.inference_mode()
+@lru_cache(maxsize=200)
 def enhance_prompt(prompt: str) -> str:
     """
     Améliore un prompt textuel pour la génération d'images (Stable Diffusion / LCM).
@@ -26,12 +31,40 @@ def enhance_prompt(prompt: str) -> str:
 
     outputs = model.generate(
         **inputs,
-        max_new_tokens=100,
+        max_new_tokens=60,
         temperature=0.8,
         top_p=0.9,
         do_sample=True
     )
 
-    enhanced = tokenizer.decode(outputs[0], skip_special_tokens=True)
-    enhanced = enhanced.split("<|assistant|>")[-1].strip()
-    return enhanced
+    text = tokenizer.decode(outputs[0], skip_special_tokens=True)
+
+    text = re.sub(r"You are.*?(?=\n|$)", "", text, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"Rewrite.*?(?=\n|$)", "", text, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"User prompt:.*?(?=\n|$)", "", text, flags=re.IGNORECASE | re.DOTALL)
+
+    text = text.strip()
+    text = re.sub(r"\n+", " ", text)
+
+    if "Output only the improved prompt" in text:
+        text = text.split("Output only the improved prompt")[-1].strip()
+
+    if len(text) < 10:
+        text = prompt
+
+    return text
+
+def enhance_prompt_keywords(prompt: str) -> str:
+    """
+    Améliore un prompt via des mots-clés descriptifs (sans IA).
+    """
+    keywords = [
+        "cinematic lighting",
+        "ultra realistic",
+        "high detail",
+        "photographic composition",
+        "depth of field",
+        "soft shadows",
+        "8k render"
+    ]
+    return f"{prompt}, " + ", ".join(keywords)

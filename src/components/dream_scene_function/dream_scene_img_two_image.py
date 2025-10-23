@@ -7,10 +7,9 @@ import uuid
 from PIL import Image
 
 from lib.fastsdcpu.pipelines.lcm import get_image_to_image_pipeline, get_lcm_model_pipeline
+from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
 
 TARGET_SIZE = (512, 512)
-
-
 
 def dream_scene_img_two_image(prompt, style_key, image_base64):
     """
@@ -36,6 +35,9 @@ def dream_scene_img_two_image(prompt, style_key, image_base64):
         return None
 
     style_description = consts.STYLES.get(style_key, style_key)
+
+    prompt =  choose_best_strategy(prompt, mode="img2img")
+
     full_prompt = f"{prompt}, {style_description}"
     print(f"Génération Img2Img pour le prompt : {full_prompt}")
 

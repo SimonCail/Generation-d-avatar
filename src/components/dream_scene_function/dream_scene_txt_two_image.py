@@ -3,6 +3,8 @@ import os
 import src.user_consts as consts
 from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
 from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
+from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
+
 
 import base64
 import io
@@ -21,8 +23,10 @@ def dream_scene_txt_two_image(prompt, style):
     # Combine le prompt et le style
     style_description = consts.STYLES.get(style, style)
 
+    best_prompt = choose_best_strategy(prompt, mode="txt2img")
+
     # --- 2. Combinaison du prompt ---
-    full_prompt = f"{prompt}, {style_description}"
+    full_prompt = f"{best_prompt}, {style_description}"
     print(f"Génération d'image pour le prompt : {full_prompt}")
 
     # Générer l'image (utilise le 'model' global)

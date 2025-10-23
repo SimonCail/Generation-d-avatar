@@ -2,6 +2,7 @@ from lib.fastsdcpu.models.lcmdiffusion_setting import LCMDiffusionSetting
 from lib.fastsdcpu.lcm_text_to_image import LCMTextToImage
 from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
 from src.components.create_video_from_images import create_video_from_list_of_images
+from src.components.dream_scene_function.prompt_engineering_comparaison import choose_best_strategy
 
 import torch
 from tqdm import tqdm
@@ -64,6 +65,8 @@ def dream_scene_inter_one_prompt(idx, scene, out_fpath):
     print("scene", idx, "=>", scene)
     duration = scene['end'] - scene['start']
     prompt = scene['text'].strip() or "cinematic still frame"
+
+    prompt = choose_best_strategy(prompt, interpolation_type="single_prompt", mode="interpolation")
 
     # Initialisation du pipeline de génération d'images
     pipeline = get_lcm_model_pipeline()
