@@ -231,7 +231,6 @@ def inpainting():
         inpainted.save(output_path)
         print(f"Image sauvegardée avec succès ici : {output_path}")
 
-        print(f"✅ Image sauvegardée avec succès : {output_path}")
 
         # Conversion en base64 pour retour JSON
         buffered_output = io.BytesIO()
@@ -526,8 +525,6 @@ def get_progress():
     return jsonify({
         "progress_value": current_progress
     })
-
-
 
 
 if __name__ == '__main__':
