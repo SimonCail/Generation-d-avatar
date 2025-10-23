@@ -8,9 +8,11 @@ import base64
 import io
 import uuid
 
+
 def dream_scene_txt_two_image(prompt, style):
     """
-    Génère une image, la sauvegarde localement et la retourne en base64.
+    Génère 4 images (une par une), les sauvegarde localement et les retourne
+    sous forme de liste base64.
     """
     print("Initialisation du modèle LCM... (cela peut prendre un moment)")
     model = LCMTextToImage()
@@ -23,32 +25,42 @@ def dream_scene_txt_two_image(prompt, style):
 
     # --- 2. Combinaison du prompt ---
     full_prompt = f"{prompt}, {style_description}"
-    print(f"Génération d'image pour le prompt : {full_prompt}")
 
-    # Générer l'image (utilise le 'model' global)
+    # --- 3. Configuration de la génération (version sûre) ---
     lcm_diffusion_setting.prompt = full_prompt
-    result = model.generate(lcm_diffusion_setting=lcm_diffusion_setting)
-    image = result[0]  # L'image est un array numpy
 
-    # --- Sauvegarde locale (optionnelle mais utile) ---
-    try:
-        output_dir = consts.OUT_IMAGES_TRANSCRIPTION_FOLDER
-        os.makedirs(output_dir, exist_ok=True)
-        filename = f"{uuid.uuid4()}.png"
-        out_fpath = os.path.join(output_dir, filename)
-        iio.imwrite(out_fpath, image)  # Utilise imwrite pour image unique
-        print(f"Image sauvegardée ici : {out_fpath}")
-    except Exception as e:
-        print(f"Erreur lors de la sauvegarde de l'image : {e}")
+    base64_images_list = []
+    num_images_to_generate = 4  # On génère 4 images
 
-    # --- Conversion en Base64 pour la réponse API (essentiel) ---
-    try:
-        buffer = io.BytesIO()
-        iio.imwrite(buffer, image, format="PNG")  # Écrit l'image en PNG dans la RAM
-        image_bytes = buffer.getvalue()
-        image_base64 = base64.b64encode(image_bytes).decode('utf-8')
-        return image_base64  # Retourne la string base64
+    print(f"Génération de {num_images_to_generate} images (une par une) pour : {full_prompt}")
 
-    except Exception as e:
-        print(f"Erreur lors de l'encodage en base64 : {e}")
-        return None
+    # --- DÉBUT DE LA MODIFICATION : Boucle de génération ---
+    for i in range(num_images_to_generate):
+        print(f"Génération image {i + 1}/{num_images_to_generate}...")
+
+        # On appelle la fonction de génération originale, 1 fois
+        result = model.generate(lcm_diffusion_setting=lcm_diffusion_setting)
+        image = result[0]  # L'image est un array numpy
+
+        # --- Sauvegarde locale et Conversion Base64 ---
+        try:
+            output_dir = consts.OUT_IMAGES_TRANSCRIPTION_FOLDER
+            os.makedirs(output_dir, exist_ok=True)
+            filename = f"{uuid.uuid4()}.png"
+            out_fpath = os.path.join(output_dir, filename)
+            iio.imwrite(out_fpath, image)  # Sauvegarde locale
+
+            # --- Conversion en Base64 ---
+            buffer = io.BytesIO()
+            iio.imwrite(buffer, image, format="PNG")  # Écrit l'image en PNG dans la RAM
+            image_bytes = buffer.getvalue()
+            image_base64 = base64.b64encode(image_bytes).decode('utf-8')
+            base64_images_list.append(image_base64)
+
+        except Exception as e:
+            print(f"Erreur lors de la sauvegarde ou de l'encodage de l'image {i + 1} : {e}")
+    # --- FIN DE LA MODIFICATION ---
+
+    print(f"{len(base64_images_list)} images prêtes à être retournées.")
+    # Retourne la LISTE des strings base64
+    return base64_images_list

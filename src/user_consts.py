@@ -1,6 +1,7 @@
 import os
 
-PROJECT_PATH = r"C:\\Users\\Benji\\Documents\\SAES5\\projet_sae_s5"
+PROJECT_PATH = r"/export/etu/simon.caillieret/Documents/generation_davatar"
+
 
 IN_FOLDER = os.path.join(PROJECT_PATH, "in")
 
