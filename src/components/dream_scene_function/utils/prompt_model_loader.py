@@ -4,6 +4,7 @@ from functools import lru_cache
 
 PROMPTIST_MODEL = "microsoft/Phi-3-mini-4k-instruct"
 
+# === Fonction de chargement du modèle Promptist avec cache ===
 @lru_cache(maxsize=1)
 def get_promptist_model():
     """

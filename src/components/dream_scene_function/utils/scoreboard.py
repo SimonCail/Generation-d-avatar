@@ -23,6 +23,16 @@ MODEL_AESTHETIC_PATH = "models/sac_public_2022_06_29_vit_b_16_linear.pth"
 current_progress = 0
 
 def make_callback(total_steps, progress_start=0, progress_end=100):
+    """
+    Crée une fonction de callback pour suivre la progression.
+    Args:
+        total_steps:
+        progress_start:
+        progress_end:
+
+    Returns:
+        callback function
+    """
     def callback(step, timestep, latents):
         global current_progress
         percentage = (step / total_steps)
@@ -31,10 +41,13 @@ def make_callback(total_steps, progress_start=0, progress_end=100):
 
     return callback
 
-# python
 def load_scoring_models():
+    """
+    Charge les modèles de scoring esthétique (CLIP + modèle linéaire).
+    Returns:
+        tuple: (clip_model, aesthetic_model, normalize, device) ou (None, None, None, None) en cas d'erreur.
+    """
     import importlib
-    # tentative d'import dynamique pour éviter erreurs d'inspection et import circulaire
     try:
         clip = importlib.import_module("clip")
         simulacra = importlib.import_module("simulacra_fit_linear_model")
@@ -44,7 +57,6 @@ def load_scoring_models():
         print("--- ATTENTION : Le CLASSEMENT SIMULÉ (PLACEHOLDER) sera utilisé. ---")
         return None, None, None, None
 
-    # import local pour éviter import circulaire avec src.main
     import src.main as main
     pipeline_cache = main.pipeline_cache
 
@@ -60,8 +72,7 @@ def load_scoring_models():
         print("Chargement des modèles de scoring (une seule fois)...")
         device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
         clip_model_name = 'ViT-B/16'
-        # appel à clip.load — marquer pour ignorer l'inspection d'attribut si besoin
-        clip_model, _ = clip.load(clip_model_name, jit=False, device=device)  # type: ignore[attr-defined]
+        clip_model, _ = clip.load(clip_model_name, jit=False, device=device)
         clip_model.eval().requires_grad_(False)
         normalize = transforms.Normalize(mean=[0.48145466, 0.4578275, 0.40821073],
                                          std=[0.26862954, 0.26130258, 0.27577711])
@@ -71,7 +82,6 @@ def load_scoring_models():
             raise FileNotFoundError(f"Missing scoring model file: {MODEL_AESTHETIC_PATH}")
         aesthetic_model.load_state_dict(torch.load(MODEL_AESTHETIC_PATH, map_location=device))
         aesthetic_model = aesthetic_model.to(device)
-        # écrire dans le cache du module main
         main.pipeline_cache['clip_model'] = clip_model
         main.pipeline_cache['aesthetic_model'] = aesthetic_model
         main.pipeline_cache['normalize'] = normalize
@@ -84,6 +94,19 @@ def load_scoring_models():
 
 
 def get_aesthetic_score(pil_image, clip_model, aesthetic_model, normalize, device):
+    """
+    Calcule le score esthétique d'une image PIL donnée.
+
+    Args:
+        pil_image:
+        clip_model:
+        aesthetic_model:
+        normalize:
+        device:
+
+    Returns:
+        float: score esthétique
+    """
     try:
         img = pil_image.convert('RGB')
         img = TF.resize(img, 224, transforms.InterpolationMode.LANCZOS)
@@ -103,6 +126,14 @@ def get_aesthetic_score(pil_image, clip_model, aesthetic_model, normalize, devic
         return 0.0
 
 def _run_simulated_classification(base64_images_list):
+    """
+    Classement simulé des images en utilisant des scores aléatoires.
+    Args:
+        base64_images_list:
+
+    Returns:
+        list: Liste des tuples (image_base64, score)
+    """
     print("--- ATTENTION : Utilisation du CLASSEMENT SIMULÉ (Fallback) ---")
     scored_images = []
     for img_b64 in base64_images_list:
@@ -114,6 +145,14 @@ def _run_simulated_classification(base64_images_list):
     return scored_images
 
 def classify_and_sort_images(base64_images_list):
+    """
+    Classe et trie les images encodées en base64 selon leur score esthétique.
+    Args:
+        base64_images_list:
+
+    Returns:
+        list: Liste des tuples (image_base64, score) triée par score décroissant.
+    """
     clip_model, aesthetic_model, normalize, device = load_scoring_models()
     if not all([clip_model, aesthetic_model, normalize, device]):
         return _run_simulated_classification(base64_images_list)

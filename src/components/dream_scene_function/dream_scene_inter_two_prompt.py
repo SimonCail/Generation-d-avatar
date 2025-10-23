@@ -38,7 +38,7 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
     Génère une interpolation fluide entre deux prompts textuels,
     avec gestion du cache global (DiskCache) pour éviter les recalculs inutiles.
     """
-    print("🎬 Scene", idx, "→", scene)
+    print("Scene", idx, "→", scene)
     duration = scene['end'] - scene['start']
 
     # === Prompts à interpoler ===
@@ -52,7 +52,7 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
     ]
 
     # === Paramètres ===
-    num_interpolation_steps = 1
+    num_interpolation_steps = 24
     num_inference_steps = 4
     guidance_scale = 1.0
     height, width = 512, 512
@@ -76,7 +76,7 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
     # === Vérifie si la vidéo est déjà en cache ===
     cached_path = get_cached_video(**params)
     if cached_path:
-        print(f"✅ Vidéo trouvée dans le cache : {cached_path}")
+        print(f"Vidéo trouvée dans le cache : {cached_path}")
         cached_path_norm = os.path.normpath(cached_path)
         out_fpath_norm = os.path.normpath(out_fpath)
 
@@ -88,11 +88,11 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
                 import shutil
                 shutil.copy(cached_path_norm, out_fpath_norm)
         else:
-            print("⚠️  Fichier déjà au bon emplacement (copie ignorée).")
+            print("Fichier déjà au bon emplacement (copie ignorée).")
 
         return cached_path
 
-    print("⚙️ Génération d'une nouvelle interpolation entre deux prompts (non trouvée dans le cache)...")
+    print("Génération d'une nouvelle interpolation entre deux prompts (non trouvée dans le cache)...")
 
     # === Initialisation du pipeline ===
     pipeline = get_lcm_model_pipeline()
@@ -150,10 +150,10 @@ def dream_scene_interpolation_two_prompt(idx, scene, out_fpath):
     # === Création + sauvegarde vidéo ===
     os.makedirs(os.path.dirname(out_fpath), exist_ok=True)
     create_video_from_list_of_images(list_of_images, duration, out_fpath)
-    print(f"🎞️ Vidéo générée : {out_fpath}")
+    print(f"Vidéo générée : {out_fpath}")
 
     # === Enregistrement dans le cache global ===
     save_video_to_cache(out_fpath, **params)
-    print(f"💾 Vidéo sauvegardée dans le cache global.")
+    print(f"Vidéo sauvegardée dans le cache global.")
 
     return out_fpath

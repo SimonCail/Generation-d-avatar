@@ -1,7 +1,7 @@
 import io
 import base64
 import hashlib
-from PIL import Image
+
 from diffusers import StableDiffusionInpaintPipeline
 from lib.fastsdcpu.pipelines.lcm import get_lcm_model_pipeline
 from src.components.dream_scene_function.utils.cache_index import get_cached_image, save_image_to_cache
@@ -56,7 +56,7 @@ def generate_inpainted_image(prompt, style_key, image_base, mask_base, num_infer
     cached = get_cached_image(**params)
     if cached:
         print(" Image trouvée dans le cache global (inpainting).")
-        # Décoder le base64 du cache en image PIL
+        # On décode l'image base64
         cached_image = Image.open(io.BytesIO(base64.b64decode(cached))).convert("RGB")
         return cached_image
 
