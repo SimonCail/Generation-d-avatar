@@ -618,154 +618,171 @@ def get_all_images():
 @app.route('/generate/post_visualization', methods=['POST'])
 def handle_post_visualization():
     """
-    Dispatcher mis à jour.
-    Gère la génération d'images (3x) OU d'animations (3x)
-    en fonction du paramètre 'mode'.
+    Dispatcher complet pour la Post Visualization :
+    - text → dream_scene_txt_two_image
+    - image → dream_scene_img_two_image
+    - lora → generate_text_to_image_lora
+    - animation → AnimateDiffPipeline
+    Avec support du cache DiskCache.
     """
+    global current_progress
+    current_progress = 0
+
     data = request.json
     prompt_recu = data.get('prompt')
     style_recu = data.get('style')
     image_b64_recu = data.get('image_base64')
     lora_b64_recu = data.get('lora_base64')
     mode = data.get('mode', 'text')
+    force_regen = data.get('force_regen', False)
 
     if not prompt_recu:
-        return jsonify({"error": "Le 'prompt' (Post Content) est manquant"}), 400
+        return jsonify({"error": "Le 'prompt' est manquant"}), 400
 
-    best_prompt = prompt_recu
+    # --- Prépare le prompt complet ---
     style_description = consts.STYLES.get(style_recu, "")
-    final_prompt = best_prompt
-    if style_description:
-        final_prompt = f"{best_prompt}, {style_description}"
+    final_prompt = f"{prompt_recu}, {style_description}" if style_description else prompt_recu
+
+    print(f"=== POST-VIZ MODE: {mode.upper()} ===")
+    print(f"Prompt final : {final_prompt}")
 
     try:
-
+        # --- Animation ---
         if mode == 'animation':
-            print("Mode Post-Viz détecté : Animation")
+            print("🎞️ Mode : Animation")
             generated_video_urls = []
-
             pipe_animate = load_pipeline()
             if pipe_animate is None:
                 return jsonify(error="Erreur au chargement du pipeline d'animation"), 500
 
             for i in range(3):
-                print(f"Génération Animation {i + 1}/3...")
-                generator = torch.Generator("cuda").manual_seed(i)
+                seed = random.randint(0, 2**32 - 1)
+                print(f"Génération animation {i + 1}/3 avec seed {seed}...")
+                generator = torch.Generator(device).manual_seed(seed)
 
                 output = pipe_animate(
                     prompt=final_prompt,
                     negative_prompt="bad quality, worse quality, low resolution",
-                    num_frames=1,
+                    num_frames=16,
                     guidance_scale=2.0,
-                    num_inference_steps=4,
-                    generator=generator,
+                    num_inference_steps=6,
+                    generator=generator
                 )
                 frames = output.frames[0]
 
-                safe_prompt = ''.join(c if c.isalnum() else '_' for c in final_prompt)[:30]
-                file_name = f"anim_{safe_prompt}_{uuid.uuid4()}.gif"
+                safe_prompt = ''.join(c if c.isalnum() else '_' for c in final_prompt)[:40]
+                file_name = f"anim_postviz_{safe_prompt}_{uuid.uuid4()}.gif"
                 out_path = os.path.join(OUTPUT_DIR, file_name)
                 export_to_gif(frames, out_path)
+                generated_video_urls.append(f"http://127.0.0.1:5005/{out_path}")
 
-                generated_video_url = f"http://127.0.0.1:5005/{out_path}"
-                generated_video_urls.append(generated_video_url)
+            return jsonify({"generated_videos": generated_video_urls})
 
-            return jsonify({
-                "generated_videos": generated_video_urls
-            })
-
+        # --- LoRA ---
         elif lora_b64_recu:
-            print("Mode Post-Viz détecté : LoRA")
-            generated_images_b64 = []
-            lora_temp_path = f"temp_lora_postviz_{uuid.uuid4()}.safetensors"
-            try:
-                safetensors_data = base64.b64decode(lora_b64_recu)
-                with open(lora_temp_path, "wb") as f:
-                    f.write(safetensors_data)
+            print("🧠 Mode : LoRA (via cache et tri auto)")
+            from src.components.dream_scene_function.utils.cache_index import (
+                make_key, cache, save_image_to_cache, get_cached_image
+            )
 
-                lora_config = LCMLora(
-                    base_model_id="Lykon/dreamshaper-8",
-                    lcm_lora_id=lora_temp_path
-                )
-                settings = LCMDiffusionSetting(
-                    prompt=final_prompt,
-                    negative_prompt="bad quality, worst quality, blurry",
-                    use_lcm_lora=True,
-                    lcm_lora=lora_config,
-                    inference_steps=4,
-                    image_width=512,
-                    image_height=512,
-                    guidance_scale=1.0,
-                    diffusion_task=DiffusionTask.text_to_image.value,
-                )
+            # Clé de cache unique basée sur le prompt + style + LoRA
+            key_params = {
+                "prompt": final_prompt,
+                "lora_hash": str(hash(lora_b64_recu)),
+                "use_lora": True
+            }
 
-                model = LCMTextToImage()
-                model.init(lcm_diffusion_setting=settings)
+            cached_image = None if force_regen else get_cached_image(**key_params)
+            if cached_image:
+                print(f"[DISKCACHE] ✅ Image trouvée dans le cache (clé: {make_key(**key_params)})")
+                return jsonify({"generated_images": [cached_image]})
 
-                for i in range(3):
-                    print(f"Génération LoRA {i + 1}/3...")
-                    images = model.generate(lcm_diffusion_setting=settings)
-                    buffer = io.BytesIO()
-                    images[0].save(buffer, format="PNG")
-                    img_b64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
-                    generated_images_b64.append(img_b64)
+            # Appel à la fonction de génération LoRA (celle que tu as déjà)
+            from src.main import generate_text_to_image_lora
+            request_data = {
+                "safetensors": lora_b64_recu,
+                "prompt": prompt_recu,
+                "style": style_recu,
+                "force_regen": True
+            }
+            with app.test_request_context(json=request_data):
+                response = generate_text_to_image_lora()
+                json_resp = response.get_json()
+                if "generated_image" in json_resp:
+                    save_image_to_cache(json_resp["generated_image"], **key_params)
+                    return jsonify({"generated_images": [json_resp["generated_image"]]})
+                else:
+                    return jsonify(error="Erreur dans la génération LoRA interne."), 500
 
-            finally:
-                if os.path.exists(lora_temp_path):
-                    os.remove(lora_temp_path)
+        # --- Img2Img ---
+        elif image_b64_recu:
+            print("🖼️ Mode : Img2Img")
+            from src.components.dream_scene_function.utils.cache_index import (
+                make_key, cache, save_image_to_cache, get_cached_image
+            )
+            key_params = {
+                "prompt": final_prompt,
+                "style": style_recu,
+                "use_img2img": True
+            }
+            cached_image = None if force_regen else get_cached_image(**key_params)
+            if cached_image:
+                print(f"[DISKCACHE] ✅ Image trouvée dans le cache (clé: {make_key(**key_params)})")
+                return jsonify({"generated_images": [cached_image]})
 
-            return jsonify({
-                "generated_images": generated_images_b64
-            })
-
-
-        elif image_b64_recu:  # Note: 'elif'
-            print("Mode Post-Viz détecté : Img2Img")
-            generated_images_b64 = []
+            base64_images = []
             for i in range(3):
                 print(f"Génération Img2Img {i + 1}/3...")
                 img_b64 = dream_scene_img_two_image(
                     prompt=final_prompt,
                     style_key=style_recu,
-                    image_base64=image_b64_recu
+                    image_base64=image_b64_recu,
+                    guidance_scale=1.0 + (i * 0.1)
                 )
                 if img_b64:
-                    generated_images_b64.append(img_b64)
+                    base64_images.append(img_b64)
 
-            return jsonify({
-                "generated_images": generated_images_b64
-            })
+            sorted_images = classify_and_sort_images(base64_images)
+            best_image = sorted_images[0][0]
+            save_image_to_cache(best_image, **key_params)
+            return jsonify({"generated_images": [best_image]})
 
+        # --- Txt2Img (défaut) ---
         else:
-            print("Mode Post-Viz détecté : Txt2Img")
-            generated_images_b64 = []
-            print("Initialisation du modèle LCM pour Post-Viz...")
-            model = LCMTextToImage()
-            model.init()
-            lcm_diffusion_setting = LCMDiffusionSetting()
-            lcm_diffusion_setting.prompt = final_prompt
-            print("Modèle initialisé.")
+            print("📝 Mode : Txt2Img")
+            from src.components.dream_scene_function.utils.cache_index import (
+                make_key, cache, save_image_to_cache, get_cached_image
+            )
+            key_params = {
+                "prompt": final_prompt,
+                "style": style_recu,
+                "use_txt2img": True
+            }
 
+            cached_image = None if force_regen else get_cached_image(**key_params)
+            if cached_image:
+                print(f"[DISKCACHE] ✅ Image trouvée dans le cache (clé: {make_key(**key_params)})")
+                return jsonify({"generated_images": [cached_image]})
+
+            base64_images = []
             for i in range(3):
-                print(f"Génération Txt2Img {i + 1}/3...")
-                result = model.generate(lcm_diffusion_setting=lcm_diffusion_setting)
-                image = result[0]
+                seed = random.randint(0, 2**32 - 1)
+                print(f"Génération Txt2Img {i + 1}/3 avec seed {seed}...")
+                img_b64 = dream_scene_txt_two_image(final_prompt, style_recu, seed=seed)
+                if img_b64:
+                    base64_images.append(img_b64)
 
-                buffer = io.BytesIO()
-                iio.imwrite(buffer, image, format="PNG")
-                image_bytes = buffer.getvalue()
-                image_base64 = base64.b64encode(image_bytes).decode('utf-8')
-                generated_images_b64.append(image_base64)
-
-            return jsonify({
-                "generated_images": generated_images_b64
-            })
+            sorted_images = classify_and_sort_images(base64_images)
+            best_image = sorted_images[0][0]
+            save_image_to_cache(best_image, **key_params)
+            return jsonify({"generated_images": [best_image]})
 
     except Exception as e:
-        print(f"Erreur majeure dans /generate/post_visualization: {str(e)}")
+        print(f"Erreur majeure dans /generate/post_visualization : {e}")
         import traceback
         traceback.print_exc()
         return jsonify(error=str(e)), 500
+
 
 
 
