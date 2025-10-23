@@ -5,11 +5,8 @@ import io
 import os
 import uuid
 import torch
-import random
 
-import torch.nn.functional as F
-from torchvision import transforms
-from torchvision.transforms import functional as TF
+from src.components.dream_scene_function.utils import classify_and_sort_images
 
 try:
     import clip
@@ -108,39 +105,62 @@ def generate_text_to_image_interpolation():
 
 @app.route('/generate/text_to_image', methods=['POST'])
 def handle_text_to_image():
+    """
+    Génére 4 images à partir d’un prompt + style,
+    en utilisant dream_scene_txt_two_image (avec cache),
+    puis classe les résultats et renvoie la meilleure.
+    """
     global current_progress
     current_progress = 0
 
-    data = request.json
-    prompt_recu = data.get('prompt')
-    style_recu = data.get('style')
+    data = request.get_json(force=True)
+    prompt_recu = data.get("prompt")
+    style_recu = data.get("style")
 
     if not prompt_recu:
-        return jsonify({"error": "Le 'prompt' est manquant dans la requête"}), 400
+        return jsonify({"error": "Le champ 'prompt' est manquant dans la requête"}), 400
+
+    print(f"Prompt : {prompt_recu} | Style : {style_recu}")
 
     base64_images_list = []
     num_images_to_generate = 4
+
     for i in range(num_images_to_generate):
-        image_en_base64 = dream_scene_txt_two_image(prompt_recu, style_recu)
+        print(f" Génération image {i+1}/{num_images_to_generate}...")
+        try:
+            image_b64 = dream_scene_txt_two_image(prompt_recu, style_recu)
+            if not image_b64:
+                raise ValueError("Image non générée (None)")
 
-        if image_en_base64 is None:
-            return jsonify({"error": "Erreur interne lors de la génération de l'image"}), 500
+            # Progression dynamique
+            current_progress = 10 + int(((i + 1) / num_images_to_generate) * 80)
+            print(f"Progression: {current_progress}%")
 
-        base64_images_list.append(image_en_base64)
+            base64_images_list.append(image_b64)
+        except Exception as e:
+            print(f" Erreur génération image {i+1}: {e}")
+            return jsonify({"error": f"Erreur génération image {i+1}: {str(e)}"}), 500
 
-        current_progress = 10 + int(((i + 1) / num_images_to_generate) * 80)
-        print(f"Progrès: {current_progress}%")
 
-    print("Génération Txt2Img terminée. Classement...")
+
+    print(" Génération Txt2Img terminée. Classement des images...")
     current_progress = 95
-    sorted_scored_images = classify_and_sort_images(base64_images_list)
-    gallery_images.extend(sorted_scored_images)
-    best_image_b64 = sorted_scored_images[0][0]
+
+    try:
+        sorted_scored_images = classify_and_sort_images(base64_images_list)
+        gallery_images.extend(sorted_scored_images)
+        best_image_b64 = sorted_scored_images[0][0]
+    except Exception as e:
+        print(f" Erreur lors du classement des images : {e}")
+        best_image_b64 = base64_images_list[0]
+
     current_progress = 100
+    print(" Processus terminé avec succès.")
 
     return jsonify({
         "generated_image": best_image_b64
     })
+
 
 @app.route("/generate/inpainting", methods=["POST"])
 def inpainting():

@@ -1,17 +1,40 @@
+import base64
+import io
+import os
+import random
+
+import torch
+from PIL import Image
+
+try:
+    import clip
+    from simulacra_fit_linear_model import AestheticMeanPredictionLinearModel
+
+    SCORING_MODELS_AVAILABLE = True
+except ImportError as e:
+    print(f"--- ATTENTION : Import manquant pour le scoring ({e}). ---")
+    print("--- ATTENTION : Le CLASSEMENT SIMULÉ (PLACEHOLDER) sera utilisé. ---")
+    SCORING_MODELS_AVAILABLE = False
+
+import torch.nn.functional as F
+from torchvision import transforms
+from torchvision.transforms import functional as TF
 MODEL_AESTHETIC_PATH = "models/sac_public_2022_06_29_vit_b_16_linear.pth"
+current_progress = 0
 
 def make_callback(total_steps, progress_start=0, progress_end=100):
-    """Crée une fonction de callback pour les pipelines diffusers."""
-
     def callback(step, timestep, latents):
         global current_progress
         percentage = (step / total_steps)
         current_progress = int(progress_start + (progress_end - progress_start) * percentage)
         print(f"Progrès Callback: {current_progress}% (Étape {step}/{total_steps})")
-
     return callback
 
 def load_scoring_models():
+    # import local pour éviter l'import circulaire
+    import src.main as main
+    pipeline_cache = main.pipeline_cache
+
     if 'clip_model' in pipeline_cache:
         return (
             pipeline_cache['clip_model'],
@@ -35,19 +58,18 @@ def load_scoring_models():
             raise FileNotFoundError(f"Missing scoring model file: {MODEL_AESTHETIC_PATH}")
         aesthetic_model.load_state_dict(torch.load(MODEL_AESTHETIC_PATH, map_location=device))
         aesthetic_model = aesthetic_model.to(device)
-        pipeline_cache['clip_model'] = clip_model
-        pipeline_cache['aesthetic_model'] = aesthetic_model
-        pipeline_cache['normalize'] = normalize
-        pipeline_cache['device'] = device
+        # écrire dans le cache du module main
+        main.pipeline_cache['clip_model'] = clip_model
+        main.pipeline_cache['aesthetic_model'] = aesthetic_model
+        main.pipeline_cache['normalize'] = normalize
+        main.pipeline_cache['device'] = device
         print(f"Modèles de scoring chargés sur {device}.")
         return clip_model, aesthetic_model, normalize, device
     except Exception as e:
         print(f"Erreur lors du chargement des modèles de scoring : {e}")
         return None, None, None, None
 
-
 def get_aesthetic_score(pil_image, clip_model, aesthetic_model, normalize, device):
-    # ... (code inchangé) ...
     try:
         img = pil_image.convert('RGB')
         img = TF.resize(img, 224, transforms.InterpolationMode.LANCZOS)
@@ -66,9 +88,7 @@ def get_aesthetic_score(pil_image, clip_model, aesthetic_model, normalize, devic
         print(f"Erreur pendant le scoring d'une image: {e}")
         return 0.0
 
-
 def _run_simulated_classification(base64_images_list):
-    # ... (code inchangé) ...
     print("--- ATTENTION : Utilisation du CLASSEMENT SIMULÉ (Fallback) ---")
     scored_images = []
     for img_b64 in base64_images_list:
@@ -79,9 +99,7 @@ def _run_simulated_classification(base64_images_list):
         print(f"Classement (simulé) terminé. Meilleur score: {scored_images[0][1]:.2f}")
     return scored_images
 
-
 def classify_and_sort_images(base64_images_list):
-    # ... (code inchangé) ...
     clip_model, aesthetic_model, normalize, device = load_scoring_models()
     if not all([clip_model, aesthetic_model, normalize, device]):
         return _run_simulated_classification(base64_images_list)
