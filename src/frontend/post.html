@@ -42,16 +42,16 @@
         <div>
             <label for="generation-mode-postviz" class="block text-gray-700 font-semibold">Mode de Génération :</label>
             <select id="generation-mode-postviz" name="postviz_mode" class="w-full p-2 border border-gray-300 rounded mt-1" onchange="updatePostVizUI()">
-                <option value="text" selected>Prompt Only (3 Images)</option>
-                <option value="image">Prompt + Image (3 Images)</option>
-                <option value="lora">Prompt + LoRA (3 Images)</option>
-                <option value="animation">Text-to-Animation (3 GIFs)</option>
+                <option value="text" selected>Prompt Seul (text2img)</option>
+                <option value="image">Prompt + Image (img2img)</option>
+                <option value="lora">Prompt + LoRA (.safetensors)</option>
+                <option value="animation">Text-to-Animation</option>
             </select>
         </div>
 
         <div>
             <label for="prompt_postviz" class="block text-gray-700 font-semibold">Prompt :</label>
-            <textarea id="prompt_postviz" name="prompt" class="w-full p-2 border border-gray-300 rounded mt-1" rows="5" placeholder="Enter the post text here..."></textarea>
+            <textarea id="prompt_postviz" name="prompt" class="w-full p-2 border border-gray-300 rounded mt-1" rows="5" placeholder="Décrivez le post culinaire que vous souhaitez générer..."></textarea>
         </div>
         <div id="postviz_image_upload_section" class="hidden">
             <label for="image_file_postviz" class="block text-gray-700 font-semibold">Upload Image:</label>
@@ -59,18 +59,18 @@
         </div>
 
         <div id="postviz_lora_upload_section" class="hidden">
-            <label for="lora_file_postviz" class="block text-gray-700 font-semibold">Upload LoRA file (.safetensors):</label>
+            <label for="lora_file_postviz" class="block text-gray-700 font-semibold">Upload LoRA (.safetensors):</label>
             <input type="file" id="lora_file_postviz" name="lora_file_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" accept='.safetensors'>
         </div>
         <div id="postviz_lora_placeholder_section" class="hidden">
-            <label for="lora_placeholder_postviz" class="block text-gray-700 font-semibold">LoRA Placeholder (optional):</label>
+            <label for="lora_placeholder_postviz" class="block text-gray-700 font-semibold">LoRA Placeholder (ex: sks_person, a_style):</label>
             <input type="text" id="lora_placeholder_postviz" name="lora_placeholder_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" placeholder="Ex: sks_person, a_style...">
         </div>
 
         <div>
             <label for="style_postviz" class="block text-gray-700 font-semibold">Style (optionel):</label>
             <select id="style_postviz" name="style" class="w-full p-2 border border-gray-300 rounded mt-1">
-                <option value="">Select a style</option>
+                <option value="">-- Sélectionnez un style --</option>
                 <option value="anime">Anime</option>
                 <option value="pixel_art">Pixel Art</option>
                 <option value="watercolor">Watercolor</option>
@@ -84,7 +84,7 @@
             </select>
         </div>
         <div class="flex justify-end pt-4">
-            <button id="submit-button_postviz" type="submit" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold px-6 py-2 rounded">Generate Visualization</button>
+            <button id="submit-button_postviz" type="submit" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold px-6 py-2 rounded">Genérer les Posts</button>
         </div>
     </form>
 
@@ -92,7 +92,7 @@
 
     <div id="output_video" class="mt-8 hidden">
         <div id="results_video" class="hidden">
-            <h3 class="text-xl font-semibold text-center">Your Animations! Select your favorite.</h3>
+            <h3 class="text-xl font-semibold text-center">Vos animations ! Choisissez votre préférée.</h3>
 
             <div class="mt-4 text-center">
                 <img id="main_gif" class="max-w-full lg:max-w-lg h-auto mx-auto rounded-lg shadow-md" alt="Animation sélectionnée">
@@ -110,14 +110,14 @@
     <div id="output_postviz" class="mt-8 hidden">
         <div id="results_postviz" class="hidden">
             <h3 class="text-xl font-semibold text-center">Vos visualisations ! Choisissez votre préférée.</h3>
-            
+
             <div class="mt-4 text-center">
                 <img id="main_postviz_image" class="max-w-full lg:max-w-lg h-auto mx-auto rounded-lg shadow-md" alt="Selected Visualization">
             </div>
-            
+
             <div id="user-actions-postviz" class="flex justify-center items-center space-x-4 mt-4">
-                <button id="modify-button-postviz" class="bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded">Modify</button>
-                <a id="download-button-postviz" href="#" download="visualization.png" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Download</a>
+                <button id="modify-button-postviz" class="bg-purple-500 hover:bg-purple-600 text-white px-4 py-2 rounded">Modifier l'image</button>
+                <a id="download-button-postviz" href="#" download="visualization.png" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Télécharger l'image</a>
             </div>
 
             <div id="postviz_thumbnails" class="thumbnail-gallery flex justify-center gap-4 mt-6 flex-wrap">
@@ -129,19 +129,19 @@
          <h3 class="text-xl font-semibold text-center mb-4">Modify Image</h3>
          <div class="space-y-4 max-w-lg mx-auto">
             <div>
-                <label for="mask_prompt_postviz" class="block text-gray-700 font-semibold">1. Area to modify (for mask):</label>
+                <label for="mask_prompt_postviz" class="block text-gray-700 font-semibold">1. la zone à modifier (masque) :</label>
                 <input type="text" id="mask_prompt_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" placeholder="Ex: the hat, the eyes, the left cheek...">
             </div>
             <div>
-                <label for="inpainting_prompt_postviz" class="block text-gray-700 font-semibold">2. New element to generate in this area:</label>
+                <label for="inpainting_prompt_postviz" class="block text-gray-700 font-semibold">2. Le nouvel élément à ajouter :</label>
                 <input type="text" id="inpainting_prompt_postviz" class="w-full p-2 border border-gray-300 rounded mt-1" placeholder="Ex: a pirate hat, glowing blue eyes, a scar...">
             </div>
-            <button id="submit_modification_postviz" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded">Validate Modification</button>
+            <button id="submit_modification_postviz" class="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded">Appliquer la modification</button>
         </div>
          <div id="final_image_container_postviz" class="mt-4 text-center hidden">
-            <h4 class="font-semibold">Modified Image:</h4>
+            <h4 class="font-semibold">Aperçu de l'image modifiée :</h4>
             <img id="final_postviz_image" class="mt-2 max-w-full lg:max-w-md h-auto mx-auto rounded-lg shadow-md" alt="Final Image">
-            
+
             <div class="flex justify-center items-center space-x-4 mt-4">
                 <button id="confirm_modification_postviz" class="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded">Valider la modification</button>
                 <button id="cancel_modification_postviz" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded">Annuler</button>
@@ -157,9 +157,25 @@
         const loraUploadSection = document.getElementById('postviz_lora_upload_section');
         const loraPlaceholderSection = document.getElementById('postviz_lora_placeholder_section');
 
+        // 1. Gérer l'affichage des champs de fichier (logique existante)
         imageUploadSection.classList.toggle('hidden', mode !== 'image');
         loraUploadSection.classList.toggle('hidden', mode !== 'lora');
         loraPlaceholderSection.classList.toggle('hidden', mode !== 'lora');
+
+        // 2. Cacher les résultats précédents
+        document.getElementById('output_postviz').classList.add('hidden');
+        document.getElementById('output_video').classList.add('hidden');
+        document.getElementById('loader_postviz').classList.add('hidden');
+        document.getElementById('modification_section_postviz').classList.add('hidden');
+
+        // 3. Réinitialiser les champs du formulaire
+        document.getElementById('prompt_postviz').value = "";
+        document.getElementById('style_postviz').value = ""; // Réinitialise le style
+        document.getElementById('lora_placeholder_postviz').value = "";
+
+        // Réinitialiser les champs de fichier (important)
+        document.getElementById('image_file_postviz').value = null;
+        document.getElementById('lora_file_postviz').value = null;
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -363,8 +379,6 @@
                 
                 if (index === 0) thumb.classList.add('selected'); 
 
-                // --- MODIFICATION ICI ---
-                // Au lieu de garder 'imgBase64' en mémoire, on lit le 'src' de la miniature cliquée
                 thumb.addEventListener('click', (e) => {
                     const clickedThumb = e.currentTarget;
                     const dataUrl = clickedThumb.src; // "data:image/png;base64,..."
@@ -401,9 +415,7 @@
                 
                 if (index === 0) thumb.classList.add('selected'); 
 
-                // --- MODIFICATION ICI ---
-                // Même correctif pour les GIFs
-                thumb.addEventListener('click', (e) => {
+                    thumb.addEventListener('click', (e) => {
                     const clickedThumb = e.currentTarget;
                     const newGifUrl = clickedThumb.src; // Lit l'URL actuelle du 'src'
                     
@@ -416,14 +428,12 @@
             });
         }
 
-        // Met à jour l'image principale (pour les images)
         function updateMainImage(base64Data) {
             const imageUrl = `data:image/png;base64,${base64Data}`;
             mainPostvizImage.src = imageUrl;
             downloadButtonPostviz.href = imageUrl;
         }
 
-        // Met à jour l'image principale (pour les GIFs)
         function updateMainGif(url) {
             mainGif.src = url;
             downloadGifBtn.href = url;
