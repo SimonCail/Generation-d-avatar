@@ -507,8 +507,8 @@ def load_pipeline():
     if 'pipe_animate' in pipeline_cache:
         return pipeline_cache['pipe_animate']
     try:
-        device = "cpu"
-        dtype = torch.float32
+
+        dtype = torch.float16 if cuda_is_available else torch.float32
         adapter = MotionAdapter.from_pretrained("wangfuyun/AnimateLCM", torch_dtype=dtype)
         pipe_animate = AnimateDiffPipeline.from_pretrained(
             "emilianJR/epiCRealism",
@@ -516,15 +516,28 @@ def load_pipeline():
             torch_dtype=dtype
         )
         pipe_animate.scheduler = LCMScheduler.from_config(pipe_animate.scheduler.config, beta_schedule="linear")
+
+        # Chargement des poids LoRA
         pipe_animate.load_lora_weights("wangfuyun/AnimateLCM",
                                        weight_name="AnimateLCM_sd15_t2v_lora.safetensors",
                                        adapter_name="lcm-lora")
         pipe_animate.set_adapters(["lcm-lora"], [0.8])
+
+        # Optimisations pour la mémoire (utilisent 'accelerate' - résout votre problème initial)
+        pipe_animate.enable_attention_slicing()
         pipe_animate.enable_vae_slicing()
-        pipe_animate.enable_model_cpu_offload()
+
+        if cuda_is_available:
+            pipe_animate.enable_model_cpu_offload()
+        else:
+            pipe_animate.to("cpu")
+
+        # Met le modèle en cache
         pipeline_cache['pipe_animate'] = pipe_animate
         print(f"Pipeline AnimateDiff chargé sur {device} avec offload CPU activé.")
+
         return pipe_animate
+
     except Exception as e:
         print(f"Erreur lors du chargement du pipeline : {e}")
         return None
