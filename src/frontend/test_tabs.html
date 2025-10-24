@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inpainting Tool</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/gh/alpinejs/alpine@v2.8.2/dist/alpine.min.js" defer></script>
+</head>
+
+<!-- source: https://dev.to/saim_t8/tailwind-css-tabs-from-scratch-4n3 -->
+
+<style>
+
+#myProgress_txt2img {
+  width: 100%;
+  background-color: #ddd;
+}
+
+#myBar_txt2img {
+  width: 1%;
+  height: 30px;
+  background-color: #04AA6D;
+}
+
+#myProgress_img2img {
+  width: 100%;
+  background-color: #ddd;
+}
+
+#myBar_img2img {
+  width: 1%;
+  height: 30px;
+  background-color: #04AA6D;
+}
+
+#myProgress_inpainting {
+  width: 100%;
+  background-color: #ddd;
+}
+
+#myBar_inpainting {
+  width: 1%;
+  height: 30px;
+  background-color: #04AA6D;
+}
+
+#myProgress_lora {
+  width: 100%;
+  background-color: #ddd;
+}
+
+#myBar_lora {
+  width: 1%;
+  height: 30px;
+  background-color: #04AA6D;
+}
+
+#myProgress_interpolation {
+  width: 100%;
+  background-color: #ddd;
+}
+
+#myBar_interpolation {
+  width: 1%;
+  height: 30px;
+  background-color: #04AA6D;
+}
+
+#myProgress_animatelcm {
+  width: 100%;
+  background-color: #ddd;
+}
+
+#myBar_animatelcm {
+  width: 1%;
+  height: 30px;
+  background-color: #04AA6D;
+}
+
+
+/* Three image containers (use 25% for four, and 50% for two, etc) */
+.column {
+  float: left;
+  width: 50%;
+  padding: 5px;
+}
+
+/* Clear floats after image containers */
+.row::after {
+  content: "";
+  clear: both;
+  display: table;
+}
+
+.loader {
+  border: 16px solid #f3f3f3;
+  border-radius: 50%%;
+  border-top: 16px solid #3498db;
+  width: 120px;
+  height: 120px;
+  -webkit-animation: spin 2s linear infinite; /* Safari */
+  animation: spin 2s linear infinite;
+}
+
+button:disabled,button[disabled]{
+    opacity: 0.6;
+    cursor:not-allowed !important;
+  }
+</style>
+
+
+<body class="bg-gray-100">
+
+    <div x-data="{ activeTab:1, activeClass: 'inline-block px-4 py-2 bg-red-500', inactiveClass : 'inline-block px-4 py-2 bg-purple-500'}" class="container mx-auto">
+        <ul class="flex justify-center space-x-2 text-white">
+            <li>
+                <a href="#" x-on:click="activeTab = 1" :class="activeTab === 1 ? activeClass : inactiveClass">txt2img</a>
+            </li>
+            <li> 
+                <a href="#" x-on:click="activeTab = 2" :class="activeTab === 2 ? activeClass : inactiveClass">img2img</a> 
+            </li>
+            <li> 
+                <a href="#" x-on:click="activeTab = 3" :class="activeTab === 3 ? activeClass : inactiveClass">inpainting</a> 
+            </li>
+            <li> 
+                <a href="#" x-on:click="activeTab = 4" :class="activeTab === 4 ? activeClass : inactiveClass">LoRA</a> 
+            </li>
+            <li> 
+                <a href="#" x-on:click="activeTab = 5" :class="activeTab === 5 ? activeClass : inactiveClass">Interpolation</a> 
+            </li>
+            <li> 
+                <a href="#" x-on:click="activeTab = 6" :class="activeTab === 6 ? activeClass : inactiveClass">Animate LCM</a> 
+            </li>
+            <li> 
+                <a href="#" x-on:click="activeTab = 7; loadGallery();" :class="activeTab === 7 ? activeClass : inactiveClass">Classement</a> 
+            </li>
+        </ul>
+
+        <div class="mt-6 bg-white border p-3">
+
+            <!-- ================================================================================= -->
+            <div x-show="activeTab === 1"> 
+
+                <form id="text2img-form" class="space-y-4">
+
+                    <div>
+                        <label for="prompt" class="block text-gray-700">Prompt:</label>
+                        <input type="text" id="prompt_txt2img" name="prompt" class="w-full p-2 border border-gray-300 rounded" placeholder="Describe what you want to generate">
+                    </div>
+
+                    <!-- Style Selection Dropdown -->
+                    <div>
+                        <label for="style" class="block text-gray-700">Style (optional):</label>
+                        <select id="style_txt2img" name="style" class="w-full p-2 border border-gray-300 rounded">
+                            <option value="">Select a style</option>
+                            <option value="anime">Anime</option>
+                            <option value="pixel_art">Pixel Art</option>
+                            <option value="watercolor">Watercolor</option>
+                            <option value="cyberpunk">Cyberpunk</option>
+                            <option value="fantasy">Fantasy</option>
+                            <option value="surrealism">Surrealism</option>
+                            <option value="steampunk">Steampunk</option>
+                            <option value="comic_book">Comic Book</option>
+                            <option value="impressionism">Impressionism</option>
+                            <option value="minimalism">Minimalism</option>
+                        </select>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button id="submit-button_txt2img" type="submit" class="bg-blue-500 text-white px-4 py-2 rounded disabled">Generate Image</button>
+                    </div>
+                </form>
+
+             
+                <br>
+
+
+                <div id="myProgress_txt2img" class='hidden'>
+                    <div id="myBar_txt2img"></div>
+                </div>
+
+
+                <!-- Output -->
+                <div id="output_txt2img" class="mt-4 hidden">
+                    <h3 class="text-lg font-semibold">Generated Image:</h3>
+                    <img id="generated_image_txt2img" class="mt-4 w-auto h-auto" alt="text2img result">
+                </div>
+
+            </div>
+
+            <!-- ================================================================================= -->
+            <div x-show="activeTab === 2">
+
+                <form id="img2img-form" class="space-y-4">
+                    <!-- Remplacement de l'URL par l'upload d'image -->
+                    <div>
+                        <label for="image_file" class="block text-gray-700">Upload Image:</label>
+                        <input type="file" id="image_file_img2img" name="image_file" class="w-full p-2 border border-gray-300 rounded" accept="image/*" required>
+                    </div>
+
+                    <div>
+                        <label for="prompt" class="block text-gray-700">Prompt:</label>
+                        <input type="text" id="prompt_img2img" name="prompt" class="w-full p-2 border border-gray-300 rounded" placeholder="Describe what you want to generate">
+                    </div>
+
+                    <!-- Style Selection Dropdown -->
+                    <div>
+                        <label for="style" class="block text-gray-700">Style (optional):</label>
+                        <select id="style_img2img" name="style" class="w-full p-2 border border-gray-300 rounded">
+                            <option value="">Select a style</option>
+                            <option value="anime">Anime</option>
+                            <option value="pixel_art">Pixel Art</option>
+                            <option value="watercolor">Watercolor</option>
+                            <option value="cyberpunk">Cyberpunk</option>
+                            <option value="fantasy">Fantasy</option>
+                            <option value="surrealism">Surrealism</option>
+                            <option value="steampunk">Steampunk</option>
+                            <option value="comic_book">Comic Book</option>
+                            <option value="impressionism">Impressionism</option>
+                            <option value="minimalism">Minimalism</option>
+                        </select>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button id="submit-button_img2img" type="submit" class="bg-blue-500 text-white px-4 py-2 rounded">Generate Image</button>
+                    </div>
+                </form>
+
+
+                <br>
+
+                <div id="myProgress_img2img" class='hidden'>
+                  <div id="myBar_img2img"></div>
+                </div>
+
+
+                <!-- Output -->
+                <div id="output_img2img" class="mt-4 hidden row">
+                    <div class="column">
+                        <h3 class="text-lg font-semibold">Input Image:</h3>
+                        <img id="input_image_img2img" class="mt-4 w-auto h-auto" alt="Input image">
+                    </div>
+                    <div class="column">
+                        <h3 class="text-lg font-semibold">Generated Image:</h3>
+                        <img id="generated_image_img2img" class="mt-4 w-auto h-auto" alt="img2img result">
+                    </div>
+                </div>
+            </div>
+
+
+
+            <!-- ================================================================================= -->
+            <div x-show="activeTab === 3">
+                
+                <!-- Mask Options -->
+                <div>
+                    <label class="block text-gray-700">Masking Option:</label>
+                    <input type="radio" name="mask_option" value="mask_prompt" id="mask_prompt_radio" checked onclick="toggleMaskOption('prompt')">
+                    <label for="mask_prompt_radio">Mask Prompt</label>
+                    <input type="radio" name="mask_option" value="draw_mask" id="draw_mask_radio" onclick="toggleMaskOption('draw')">
+                    <label for="draw_mask_radio">Draw Mask</label>
+                </div>
+
+                <!-- Form for Inpainting -->
+                <form id="inpainting-form" class="space-y-4">
+                    <!-- Remplacement de l'URL par l'upload d'image -->
+                    <div>
+                        <label for="image_file_inpainting" class="block text-gray-700">Upload Image:</label>
+                        <input type="file" id="image_file_inpainting" name="image_file" class="w-full p-2 border border-gray-300 rounded" accept="image/*" required>
+                    </div>
+
+                    <div>
+                        <label for="prompt_inpainting" class="block text-gray-700">Prompt:</label>
+                        <input type="text_inpainting" id="prompt_inpainting" name="prompt" class="w-full p-2 border border-gray-300 rounded" placeholder="Describe what you want to generate">
+                    </div>
+
+                    <!-- Style Selection Dropdown -->
+                    <div>
+                        <label for="style" class="block text-gray-700">Style (optional):</label>
+                        <select id="style_inpainting" name="style" class="w-full p-2 border border-gray-300 rounded">
+                            <option value="">Select a style</option>
+                            <option value="anime">Anime</option>
+                            <option value="pixel_art">Pixel Art</option>
+                            <option value="watercolor">Watercolor</option>
+                            <option value="cyberpunk">Cyberpunk</option>
+                            <option value="fantasy">Fantasy</option>
+                            <option value="surrealism">Surrealism</option>
+                            <option value="steampunk">Steampunk</option>
+                            <option value="comic_book">Comic Book</option>
+                            <option value="impressionism">Impressionism</option>
+                            <option value="minimalism">Minimalism</option>
+                        </select>
+                    </div>
+
+                    <!-- Mask Prompt Input (Visible by Default) -->
+                    <div id="mask_prompt_section">
+                        <label for="mask_prompt_inpainting" class="block text-gray-700">Mask Prompt:</label>
+                        <input type="text" id="mask_prompt_inpainting" name="mask_prompt_inpainting" class="w-full p-2 border border-gray-300 rounded" placeholder="What part to edit">
+                    </div>
+
+
+                    <!-- Canvas for Drawing Mask (Initially Hidden) -->
+                    <div id="draw_mask_section" style="display:none;">
+                        <h3>Draw Mask:</h3>
+                        <canvas id="mask_canvas_inpainting" width="512" height="512" class="border"></canvas>
+                        <button type="button" id="validate_mask_inpainting" class="bg-blue-500 text-white px-4 py-2 rounded mt-2">Validate Mask</button>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button id="submit-button_inpainting" type="submit" class="bg-blue-500 text-white px-4 py-2 rounded">Generate Image</button>
+                    </div>
+                </form>
+
+
+                <br>
+
+                <div id="myProgress_inpainting" class='hidden'>
+                  <div id="myBar_inpainting"></div>
+                </div>
+
+
+                <!-- Output -->
+                <div id="output_inpainting" class="mt-4 hidden row">
+                    <div class="column">
+                        <h3 class="text-lg font-semibold">Input Image:</h3>
+                        <img id="input_image_inpainting" class="mt-4 w-auto h-auto" alt="Input image">
+                    </div>
+                    <div class="column">
+                        <h3 class="text-lg font-semibold">Mask Image:</h3>
+                        <img id="mask_image_inpainting" class="mt-4 w-auto h-auto" alt="Mask image">
+                    </div>
+                    <div class="column">
+                        <h3 class="text-lg font-semibold">Generated Image:</h3>
+                        <img id="generated_image_inpainting" class="mt-4 w-auto h-auto" alt="Inpainting result">
+                    </div>
+                </div>
+
+            </div>
+
+
+
+            <!-- ================================================================================= -->
+            <div x-show="activeTab === 4"> 
+
+
+                <form id="lora-form" class="space-y-4">
+
+                    <div>
+                        <label for="lora_file" class="block text-gray-700">Upload a LoRA safetensors file:</label>
+                        <input type="file" id="lora_file" name="lora_file" class="w-full p-2 border border-gray-300 rounded" accept='.safetensors,.gguf' required>
+                        <label for="lora_placeholder" class="block text-gray-700">LoRA placeholder:</label>
+                        <input type="text" id="lora_placeholder" name="lora_placeholder" class="w-full p-2 border border-gray-300 rounded" placeholder="Describe the placeholder for the LoRA model">
+                    </div>
+
+                    <div>
+                        <label for="prompt" class="block text-gray-700">Prompt:</label>
+                        <input type="text" id="prompt_lora" name="prompt" class="w-full p-2 border border-gray-300 rounded" placeholder="Describe what you want to generate">
+                    </div>
+
+                    <!-- Style Selection Dropdown -->
+                    <div>
+                        <label for="style" class="block text-gray-700">Style (optional):</label>
+                        <select id="style_lora" name="style" class="w-full p-2 border border-gray-300 rounded">
+                            <option value="">Select a style</option>
+                            <option value="anime">Anime</option>
+                            <option value="pixel_art">Pixel Art</option>
+                            <option value="watercolor">Watercolor</option>
+                            <option value="cyberpunk">Cyberpunk</option>
+                            <option value="fantasy">Fantasy</option>
+                            <option value="surrealism">Surrealism</option>
+                            <option value="steampunk">Steampunk</option>
+                            <option value="comic_book">Comic Book</option>
+                            <option value="impressionism">Impressionism</option>
+                            <option value="minimalism">Minimalism</option>
+                        </select>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button id="submit-button_lora" type="submit" class="bg-blue-500 text-white px-4 py-2 rounded disabled">Generate Image</button>
+                    </div>
+
+                </form>
+
+
+                <br>
+
+
+                <div id="myProgress_lora" class='hidden'>
+                <div id="myBar_lora"></div>
+                </div>
+
+
+                <!-- Output -->
+                <div id="output_lora" class="mt-4 hidden">
+                <h3 class="text-lg font-semibold">Generated Image:</h3>
+                <img id="generated_image_lora" class="mt-4 w-auto h-auto" alt="lora result">
+                
+                </div>
+
+            </div>
+
+
+            <!-- ================================================================================= -->
+            <div x-show="activeTab === 5"> 
+
+                <!-- Interpolation Options -->
+                <div>
+                    <label class="block text-gray-700">Interpolation Option:</label>
+                    <input type="radio" name="interpolation_option" value="pos_neg" id="pos_neg_radio" checked onclick="toggleMaskOption('prompt')">
+                    <label for="pos_neg_radio">Positive/Negative</label>
+                    <input type="radio" name="interpolation_option" value="single_prompt" id="single_prompt_radio" onclick="toggleMaskOption('draw')">
+                    <label for="single_prompt_radio">Single prompt</label>
+                    <input type="radio" name="interpolation_option" value="double_prompt" id="double_prompt_radio" onclick="toggleMaskOption('draw')">
+                    <label for="double_prompt_radio">Double prompt</label>
+                </div>
+
+                <form id="interpolation-form" class="space-y-4">
+
+                    <div>
+                        <label for="prompt" class="block text-gray-700">Prompt:</label>
+                        <input type="text" id="prompt_interpolation" name="prompt" class="w-full p-2 border border-gray-300 rounded" placeholder="Describe what you want to generate">
+                    </div>
+
+                    <!-- Style Selection Dropdown -->
+                    <div>
+                        <label for="style" class="block text-gray-700">Style (optional):</label>
+                        <select id="style_interpolation" name="style" class="w-full p-2 border border-gray-300 rounded">
+                            <option value="">Select a style</option>
+                            <option value="anime">Anime</option>
+                            <option value="pixel_art">Pixel Art</option>
+                            <option value="watercolor">Watercolor</option>
+                            <option value="cyberpunk">Cyberpunk</option>
+                            <option value="fantasy">Fantasy</option>
+                            <option value="surrealism">Surrealism</option>
+                            <option value="steampunk">Steampunk</option>
+                            <option value="comic_book">Comic Book</option>
+                            <option value="impressionism">Impressionism</option>
+                            <option value="minimalism">Minimalism</option>
+                        </select>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button id="submit-button_interpolation" type="submit" class="bg-blue-500 text-white px-4 py-2 rounded disabled">Generate Animation</button>
+                    </div>
+                </form>
+
+             
+                <br>
+
+
+                <div id="myProgress_interpolation" class='hidden'>
+                    <div id="myBar_interpolation"></div>
+                </div>
+
+
+                <!-- Output -->
+                <div id="output_interpolation" class="mt-4 hidden">
+                    <h3 class="text-lg font-semibold">Generated Animation:</h3>
+                    
+                    <center>
+                    <div class="loader"></div>
+                    </center>
+
+                    <div id="theater_interpolation">
+                        <video id="video_interpolation" class="mt-4 w-auto h-auto"  src="" controls></video>
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- ================================================================================= -->
+            <div x-show="activeTab === 6"> 
+
+                <form id="animatelcm-form" class="space-y-4">
+
+                    <div>
+                        <label for="prompt" class="block text-gray-700">Prompt:</label>
+                        <input type="text" id="prompt_animatelcm" name="prompt" class="w-full p-2 border border-gray-300 rounded" placeholder="Describe what you want to generate">
+                    </div>
+
+                    <!-- Style Selection Dropdown -->
+                    <div>
+                        <label for="style" class="block text-gray-700">Style (optional):</label>
+                        <select id="style_animatelcm" name="style" class="w-full p-2 border border-gray-300 rounded">
+                            <option value="">Select a style</option>
+                            <option value="anime">Anime</option>
+                            <option value="pixel_art">Pixel Art</option>
+                            <option value="watercolor">Watercolor</option>
+                            <option value="cyberpunk">Cyberpunk</option>
+                            <option value="fantasy">Fantasy</option>
+                            <option value="surrealism">Surrealism</option>
+                            <option value="steampunk">Steampunk</option>
+                            <option value="comic_book">Comic Book</option>
+                            <option value="impressionism">Impressionism</option>
+                            <option value="minimalism">Minimalism</option>
+                        </select>
+                    </div>
+
+                    <div class="flex justify-end">
+                        <button id="submit-button_animatelcm" type="submit" class="bg-blue-500 text-white px-4 py-2 rounded disabled">Generate Animation</button>
+                    </div>
+                </form>
+
+             
+                <br>
+
+
+                <div id="myProgress_animatelcm" class='hidden'>
+                    <div id="myBar_animatelcm"></div>
+                </div>
+
+
+                <!-- Output -->
+                <div id="output_animatelcm" class="mt-4 hidden">
+                    <h3 class="text-lg font-semibold">Generated Animation:</h3>
+                    
+                    <center>
+                    <div class="loader"></div>
+                    </center>
+
+                    <div id="theater_animatelcm">
+                        <video id="video_animatelcm" class="mt-4 w-auto h-auto"  src="" controls></video>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- ================================================================================= -->
+            <div x-show="activeTab === 7">
+                <h3 class="text-lg font-semibold">Galerie d'images (classées par qualité)</h3>
+                <p class="text-sm text-gray-600">Moins bonne qualité (en haut à gauche) -> Meilleure qualité (en bas à droite)</p>
+                
+                <div id="gallery-grid" class="grid grid-cols-4 gap-4 mt-4">
+                    </div>
+            </div>
+        </div>
+
+    </div>
+
+
+
+
+
+
+
+<script>
+    // ==================================================================================
+    // txt2img (Inchangé, fonctionne)
+
+    document.getElementById('text2img-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        var button_txt2img = document.querySelector('button[id="submit-button_txt2img"]');
+        var textbox_txt2img = document.querySelector('input[id="prompt_txt2img"]');
+        try {
+            button_txt2img.disabled = true;
+            textbox_txt2img.disabled = true;
+            document.getElementById('myProgress_txt2img').classList.remove('hidden');
+            move("myBar_txt2img");
+            const prompt = document.getElementById('prompt_txt2img').value;
+            const style = document.getElementById('style_txt2img').value;
+            const response = await fetch('http://127.0.0.1:5005/generate/text_to_image', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    prompt: prompt,
+                    style: style
+                })
+            });
+            const data = await response.json();
+            if (response.ok) {
+                console.log("!!!")
+                console.log(data)
+                document.getElementById('output_txt2img').classList.remove('hidden');
+                document.getElementById('generated_image_txt2img').src = 'data:image/png;base64,' + data.generated_image;
+                document.getElementById('generated_image_txt2img').width = document.getElementById('generated_image_txt2img').width / 2;
+                document.getElementById('generated_image_txt2img').height = document.getElementById('generated_image_txt2img').height / 2;
+            } else {
+                alert('Error: ' + data.error);
+            }
+        } finally {
+            document.getElementById('myProgress_txt2img').classList.add('hidden');
+            button_txt2img.disabled = false;
+            textbox_txt2img.disabled = false;
+            if (globalIntervalId) {
+                clearInterval(globalIntervalId);
+                globalIntervalId = null;
+                i = 0;
+            }
+        }
+    });
+
+
+    // ==================================================================================
+    // img2img (CORRIGÉ)
+
+    document.getElementById('img2img-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+
+        const fileInput = document.getElementById('image_file_img2img').files[0];
+        if (!fileInput) {
+            alert("Veuillez sélectionner une image !");
+            return;
+        }
+
+        var button_img2img = document.querySelector('button[id="submit-button_img2img"]');
+        var textbox_img2img = document.querySelector('input[id="prompt_img2img"]');
+
+        try {
+            button_img2img.disabled = true;
+            textbox_img2img.disabled = true;
+            document.getElementById('myProgress_img2img').classList.remove('hidden');
+            move("myBar_img2img");
+
+            const prompt = document.getElementById('prompt_img2img').value;
+            const style = document.getElementById('style_img2img').value;
+
+            // --- CORRECTION : Envelopper FileReader dans une Promise ---
+            const imageBase64 = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (event) => resolve(event.target.result.split(',')[1]);
+                reader.onerror = (error) => reject(error);
+                reader.readAsDataURL(fileInput);
+            });
+            // --- FIN CORRECTION ---
+
+            // Le fetch est maintenant dans le try principal
+            const response = await fetch('http://127.0.0.1:5005/generate/image_to_image', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    image_base64: imageBase64, // Utilise le résultat de la Promise
+                    prompt: prompt,
+                    style: style
+                })
+            });
+
+            const data = await response.json();
+            if (response.ok) {
+                console.log("!!!")
+                console.log(data)
+                document.getElementById('output_img2img').classList.remove('hidden');
+                document.getElementById('input_image_img2img').src = 'data:image/png;base64,' + imageBase64;
+                document.getElementById('generated_image_img2img').src = 'data:image/png;base64,' + data.generated_image;
+            } else {
+                alert('Error: ' + data.error);
+            }
+
+        } finally {
+            // S'exécute seulement APRÈS le fetch
+            document.getElementById('myProgress_img2img').classList.add('hidden');
+            button_img2img.disabled = false;
+            textbox_img2img.disabled = false;
+            if (globalIntervalId) {
+                clearInterval(globalIntervalId);
+                globalIntervalId = null;
+                i = 0;
+            }
+        }
+    });
+
+
+    // ==================================================================================
+    // inpainting (CORRIGÉ)
+
+    // Fonctions helper (Inchangées)
+    var canvas = document.getElementById('mask_canvas_inpainting');
+    var ctx = canvas.getContext('2d');
+    var isDrawing = false;
+    var maskDataUrl = null;
+    function toggleMaskOption(option) {
+        if (option === 'prompt') {
+            document.getElementById('mask_prompt_section').style.display = 'block';
+            document.getElementById('draw_mask_section').style.display = 'none';
+        } else {
+            document.getElementById('mask_prompt_section').style.display = 'none';
+            document.getElementById('draw_mask_section').style.display = 'block';
+        }
+    }
+    document.getElementById('image_file_inpainting').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const img = new Image();
+            img.src = event.target.result;
+            img.onload = function() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            };
+        };
+        reader.readAsDataURL(file);
+    });
+    canvas.addEventListener('mousedown', function() { isDrawing = true; ctx.beginPath(); });
+    canvas.addEventListener('mousemove', function(event) {
+        if (isDrawing) {
+            ctx.lineTo(event.offsetX, event.offsetY);
+            ctx.strokeStyle = 'red';
+            ctx.lineWidth = 20;
+            ctx.stroke();
+        }
+    });
+    canvas.addEventListener('mouseup', function() { isDrawing = false; });
+    document.getElementById('validate_mask_inpainting').addEventListener('click', function() {
+        maskDataUrl = canvas.toDataURL('image/png');
+        console.log("Mask validated:", maskDataUrl);
+    });
+    // Fin des fonctions helper
+
+    document.getElementById('inpainting-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+
+        const fileInput = document.getElementById('image_file_inpainting').files[0];
+        if (!fileInput) {
+            alert("Veuillez sélectionner une image !");
+            return;
+        }
+
+        var button_inpainting = document.querySelector('button[id="submit-button_inpainting"]');
+        var textbox_inpainting = document.querySelector('input[id="prompt_inpainting"]');
+        var textbox_mask_prompt = document.querySelector('input[id="mask_prompt_inpainting"]');
+
+        try {
+            button_inpainting.disabled = true;
+            textbox_inpainting.disabled = true;
+            textbox_mask_prompt.disabled = true;
+            document.getElementById('myProgress_inpainting').classList.remove('hidden');
+            move("myBar_inpainting");
+
+            const prompt = document.getElementById('prompt_inpainting').value;
+            const style = document.getElementById('style_inpainting').value;
+            const maskOption = document.querySelector('input[name="mask_option"]:checked').value;
+            const maskPrompt = document.getElementById('mask_prompt_inpainting').value;
+
+            // --- CORRECTION : Envelopper FileReader dans une Promise ---
+            const imageBase64 = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (event) => resolve(event.target.result.split(',')[1]);
+                reader.onerror = (error) => reject(error);
+                reader.readAsDataURL(fileInput);
+            });
+            // --- FIN CORRECTION ---
+
+            // Le fetch est maintenant dans le try principal
+            let maskData = null;
+            if (maskOption === 'draw_mask') {
+                if (!maskDataUrl) {
+                    alert('Please validate the mask first.');
+                    // On force la réactivation des boutons car on sort du try
+                    button_inpainting.disabled = false;
+                    textbox_inpainting.disabled = false;
+                    textbox_mask_prompt.disabled = false;
+                    document.getElementById('myProgress_inpainting').classList.add('hidden');
+                    return;
+                }
+                maskData = maskDataUrl.split(',')[1];
+            }
+
+            const response = await fetch('http://127.0.0.1:5005/generate/inpainting', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    image_base64: imageBase64, // Utilise le résultat de la Promise
+                    prompt: prompt,
+                    style: style,
+                    mask_prompt: maskOption === 'mask_prompt' ? maskPrompt : null,
+                    mask_data: maskData
+                })
+            });
+
+            const data = await response.json();
+            if (response.ok) {
+                console.log("!!!")
+                console.log(data)
+                document.getElementById('output_inpainting').classList.remove('hidden');
+                document.getElementById('input_image_inpainting').src = 'data:image/png;base64,' + imageBase64;
+                document.getElementById('mask_image_inpainting').src = 'data:image/png;base64,' + data.mask_image;
+                document.getElementById('generated_image_inpainting').src = 'data:image/png;base64,' + data.generated_image;
+            } else {
+                alert('Error: ' + data.error);
+            }
+
+        } finally {
+            // S'exécute seulement APRÈS le fetch
+            document.getElementById('myProgress_inpainting').classList.add('hidden');
+            button_inpainting.disabled = false;
+            textbox_inpainting.disabled = false;
+            textbox_mask_prompt.disabled = false;
+            if (globalIntervalId) {
+                clearInterval(globalIntervalId);
+                globalIntervalId = null;
+                i = 0;
+            }
+        }
+    });
+
+
+    // ==================================================================================
+    // LoRA (Inchangé, fonctionne)
+
+    document.getElementById('lora-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+
+        const fileInput = document.getElementById('lora_file').files[0];
+        if (!fileInput) {
+            alert("Veuillez sélectionner un fichier LoRA (.safetensors) !");
+            return;
+        }
+
+        var button_lora = document.querySelector('button[id="submit-button_lora"]');
+        var textbox_lora = document.querySelector('input[id="prompt_lora"]');
+        var textbox_lora_placeholder = document.querySelector('input[id="lora_placeholder"]');
+
+        try {
+            button_lora.disabled = true;
+            textbox_lora.disabled = true;
+            textbox_lora_placeholder.disabled = true;
+            document.getElementById('myProgress_lora').classList.remove('hidden');
+            move("myBar_lora");
+
+            const prompt = document.getElementById('prompt_lora').value;
+            const lora_placeholder = document.getElementById('lora_placeholder').value;
+            const style = document.getElementById('style_lora').value;
+
+            // La Promise est déjà ici, c'est pour ça que LoRA fonctionne
+            const safetensors_b64 = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    resolve(event.target.result.split(',')[1]);
+                };
+                reader.onerror = (error) => {
+                    reject(error);
+                };
+                reader.readAsDataURL(fileInput);
+            });
+
+            try {
+                const arrayBuffer = await fileInput.slice(0, 8).arrayBuffer();
+                const metadataSize = new DataView(arrayBuffer).getUint32(0, true);
+                const metadataArrayBuffer = await fileInput.slice(8, 8 + metadataSize).arrayBuffer();
+                const header = JSON.parse(new TextDecoder('utf-8').decode(new Uint8Array(metadataArrayBuffer)));
+                let formattedMetadata = header['__metadata__'] || '';
+                console.log(formattedMetadata)
+            } catch (metaError) {
+                console.warn("Impossible de lire les métadonnées du LoRA:", metaError);
+            }
+
+            const response = await fetch('http://127.0.0.1:5005/generate/text_to_image_lora', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    safetensors: safetensors_b64,
+                    lora_placeholder: lora_placeholder,
+                    prompt: prompt,
+                    style: style
+                })
+            });
+
+            const data = await response.json();
+            if (response.ok) {
+                console.log("!!!")
+                console.log(data)
+                document.getElementById('output_lora').classList.remove('hidden');
+                document.getElementById('generated_image_lora').src = 'data:image/png;base64,' + data.generated_image;
+            } else {
+                alert('Error: ' + data.error);
+            }
+
+        } finally {
+            document.getElementById('myProgress_lora').classList.add('hidden');
+            button_lora.disabled = false;
+            textbox_lora.disabled = false;
+            textbox_lora_placeholder.disabled = false;
+            if (globalIntervalId) {
+                clearInterval(globalIntervalId);
+                globalIntervalId = null;
+                i = 0;
+            }
+        }
+    });
+
+
+    // ==================================================================================
+    // Interpolation (Inchangé, fonctionne)
+
+    document.getElementById('interpolation-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        var button_interpolation = document.querySelector('button[id="submit-button_interpolation"]');
+        var textbox_interpolation = document.querySelector('input[id="prompt_interpolation"]');
+        try {
+            button_interpolation.disabled = true;
+            textbox_interpolation.disabled = true;
+            document.getElementById('myProgress_interpolation').classList.remove('hidden');
+            move("myBar_interpolation");
+            const prompt = document.getElementById('prompt_interpolation').value;
+            const style = document.getElementById('style_interpolation').value;
+            const interpolationOption = document.querySelector('input[name="interpolation_option"]:checked').value;
+            console.log(interpolationOption)
+            const response = await fetch('http://127.0.0.1:5005/generate/text_to_image_interpolation', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    prompt: prompt,
+                    interpolation_option: interpolationOption,
+                    style: style
+                })
+            });
+            const data = await response.json();
+            if (response.ok) {
+                console.log("!!!")
+                document.getElementById('output_interpolation').classList.remove('hidden');
+                encoded = data.generated_video.replace(/[']/g, "")
+                if (encoded.charAt(0) == "'" && encoded.charAt(encoded.length - 1) == "'") {
+                    encoded = data.generated_video.replace(/[']/g, "")
+                }
+                const div2 = document.querySelector("div[id='theater_interpolation']");
+                const video2 = document.querySelector("video[id='video_interpolation']");
+                var loader = document.querySelector('div[class="loader"]')
+                video2.style.display = "block";
+                video2.src = encoded;
+                loader.style.display = 'none';
+            } else {
+                alert('Error: ' + data.error);
+            }
+        } finally {
+            document.getElementById('myProgress_interpolation').classList.add('hidden');
+            button_interpolation.disabled = false;
+            textbox_interpolation.disabled = false;
+            if (globalIntervalId) {
+                clearInterval(globalIntervalId);
+                globalIntervalId = null;
+                i = 0;
+            }
+        }
+    });
+
+
+    // ==================================================================================
+    // Animate LCM (Inchangé, fonctionne)
+
+    document.getElementById('animatelcm-form').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        var button_animatelcm = document.querySelector('button[id="submit-button_animatelcm"]');
+        var textbox_animatelcm = document.querySelector('input[id="prompt_animatelcm"]');
+        try {
+            button_animatelcm.disabled = true;
+            textbox_animatelcm.disabled = true;
+            document.getElementById('myProgress_animatelcm').classList.remove('hidden');
+            move("myBar_animatelcm");
+            const prompt = document.getElementById('prompt_animatelcm').value;
+            const style = document.getElementById('style_animatelcm').value;
+            const response = await fetch('http://127.0.0.1:5005/generate/text_to_animation', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    prompt: prompt,
+                    style: style
+                })
+            });
+            const data = await response.json();
+            if (response.ok) {
+                console.log("!!!")
+                document.getElementById('output_animatelcm').classList.remove('hidden');
+                encoded = data.generated_video.replace(/[']/g, "")
+                if (encoded.charAt(0) == "'" && encoded.charAt(encoded.length - 1) == "'") {
+                    encoded = data.generated_video.replace(/[']/g, "")
+                }
+                const div2 = document.querySelector("div[id='theater_animatelcm']");
+                const video2 = document.querySelector("video[id='video_animatelcm']");
+                var loader = document.querySelector('div[class="loader"]')
+                video2.style.display = "block";
+                video2.src = encoded;
+                loader.style.display = 'none';
+            } else {
+                alert('Error: ' + data.error);
+            }
+        } finally {
+            document.getElementById('myProgress_animatelcm').classList.add('hidden');
+            button_animatelcm.disabled = false;
+            textbox_animatelcm.disabled = false;
+            if (globalIntervalId) {
+                clearInterval(globalIntervalId);
+                globalIntervalId = null;
+                i = 0;
+            }
+        }
+    });
+
+    // ==================================================================================
+    // Galerie (Inchangé)
+
+    async function loadGallery() {
+        console.log("Chargement de la galerie...");
+        const galleryGrid = document.getElementById('gallery-grid');
+        galleryGrid.innerHTML = '<p>Chargement des images...</p>';
+        try {
+            const response = await fetch('http://127.0.0.1:5005/gallery/all_images', {
+                method: 'GET',
+            });
+            const data = await response.json();
+            if (response.ok) {
+                galleryGrid.innerHTML = '';
+                if (data.images && data.images.length > 0) {
+                    data.images.forEach(imgBase64 => {
+                        const imgElement = document.createElement('img');
+                        imgElement.src = 'data:image/png;base64,' + imgBase64;
+                        imgElement.className = 'w-full h-auto object-cover border border-gray-300 rounded';
+                        galleryGrid.appendChild(imgElement);
+                    });
+                } else {
+                    galleryGrid.innerHTML = '<p>Aucune image dans la galerie pour le moment. Générez-en !</p>';
+                }
+            } else {
+                alert('Erreur lors du chargement de la galerie: ' + data.error);
+                galleryGrid.innerHTML = '<p>Erreur lors du chargement de la galerie.</p>';
+            }
+        } catch (error) {
+            console.error('Échec du fetch de la galerie:', error);
+            alert('Échec de la connexion au serveur de la galerie.');
+            galleryGrid.innerHTML = '<p>Impossible de contacter le serveur.</p>';
+        }
+    }
+
+    // ==================================================================================
+    // general (Barre de progrès, Inchangé)
+
+    var globalIntervalId = null;
+    var i = 0;
+
+    function move(p_id) {
+        setTimeout(3000);
+        if (i == 0) {
+            i = 1;
+            var elem = document.getElementById(p_id);
+            var width = 1;
+            if (globalIntervalId) {
+                clearInterval(globalIntervalId);
+            }
+            var id = setInterval(frame, 500);
+            globalIntervalId = id;
+            async function frame() {
+                try {
+                    const response = await fetch('http://127.0.0.1:5005/generate/get_progress', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({})
+                    });
+                    const data = await response.json();
+                    if (response.ok) {
+                        console.log(data)
+                        width = data.progress_value
+                        elem.style.width = data.progress_value + "%";
+                        if (data.status === "complete" || width >= 100) {
+                            clearInterval(id);
+                            globalIntervalId = null;
+                            i = 0;
+                        }
+                    } else {
+                        alert('Error: ' + data.error);
+                        clearInterval(id);
+                        globalIntervalId = null;
+                        i = 0;
+                    }
+                } catch (error) {
+                    console.error("Erreur de polling du progrès:", error);
+                    clearInterval(id);
+                    globalIntervalId = null;
+                    i = 0;
+                }
+            }
+        }
+    }
+</script>
+
+</body>
+</html>
