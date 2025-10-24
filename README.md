@@ -23,12 +23,12 @@ Il intègre plusieurs pipelines de génération :
 
 - 🎞️ ***Animation (AnimateDiff)*** - création de petites animations cohérentes à partir d’un prompt
 
+- ↔️ ***Interpolation*** - création d'animations par interpolation entre des prompts ou concepts
+
 Le système évalue ensuite les images générées selon leur qualité esthétique *(netteté, contraste, composition)* et conserve les meilleures pour l’affichage ou la galerie.
 
 
 ## 🧩 Fonctionnalités principales
-
-TODO TRUC A RAJOUTER
 
 | Objectif                       | Description                                                                                   |
 |---------------------------------|----------------------------------------------------------------------------------------------|
@@ -87,7 +87,7 @@ docker-compose up
 ```
 
 - Frontend : http://localhost
-- Backend API : http://localhost:8000
+- Backend API : http://localhost:5005
 
 
 ## 🤖 Technologies utilisées
