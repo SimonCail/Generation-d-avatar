@@ -67,4 +67,4 @@ deploy_nomad:
     - export NOMAD_ADDR=https://nomad.virtu.chez-wam.info/
     - export NOMAD_TOKEN="70f3d061-da6e-1e89-1496-259dbe1705be"
     - echo "🚀 Déploiement sur Nomad..."
-    - nomad run sae5-projet.nomad
+    - nomad run avatar.nomad

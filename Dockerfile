@@ -7,10 +7,6 @@ ENV PYTHONPATH=/app/src
 
 WORKDIR /app/src
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl git build-essential ffmpeg ca-certificates libglib2.0-0 && \
-    rm -rf /var/lib/apt/lists/*
-
 COPY requirements.txt /app/src/requirements.txt
 
 RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.txt
